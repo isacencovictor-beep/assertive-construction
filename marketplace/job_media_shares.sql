@@ -1,0 +1,7 @@
+create table public.job_media_shares(job_id uuid primary key references public.jobs(id) on delete cascade);
+alter table public.job_media_shares enable row level security;
+revoke all on public.job_media_shares from anon,public,authenticated;
+grant select,insert,delete on public.job_media_shares to authenticated;
+create policy owner_manages_media_consent on public.job_media_shares for all to authenticated using(exists(select 1 from public.jobs j where j.id=job_id and j.owner_id=auth.uid())) with check(exists(select 1 from public.jobs j where j.id=job_id and j.owner_id=auth.uid()));
+create policy trader_sees_open_media_consent on public.job_media_shares for select to authenticated using(exists(select 1 from public.jobs j where j.id=job_id and j.status='open') and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='trader'));
+create policy trader_views_consented_job_media on storage.objects for select to authenticated using(bucket_id='job-area-media' and exists(select 1 from public.job_media_shares s join public.jobs j on j.id=s.job_id where j.status='open' and s.job_id::text=split_part(storage.objects.name,'/',1)) and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='trader'));
