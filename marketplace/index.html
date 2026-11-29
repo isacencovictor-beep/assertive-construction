@@ -11,7 +11,12 @@ const app=document.querySelector('#app'), msg=document.querySelector('#message')
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>Number(n).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
 const run=async q=>{const {data,error}=await q;if(error)throw Error(error.code==='23505'&&error.message.includes('quotations_job_id_trader_id_key')?'You already quoted for this job. Refresh to see your quotation.':error.message);return data};
-const action=fn=>async e=>{e.preventDefault();const b=e.submitter||e.currentTarget;b.disabled=true;msg.textContent='';try{await fn(new FormData(e.target))}catch(err){msg.textContent=err.message}finally{b.disabled=false}};
+function handleSessionError(error) {
+  if (!/auth session missing|session expired|invalid refresh token|jwt expired/i.test(error?.message || '') && error?.name !== 'AuthSessionMissingError') return false;
+  showSignedOut('Your session has ended. Please sign in again.');
+  return true;
+}
+const action=fn=>async e=>{e.preventDefault();const b=e.submitter||e.currentTarget;b.disabled=true;msg.textContent='';try{await fn(new FormData(e.target))}catch(err){if(!handleSessionError(err))msg.textContent=err.message}finally{b.disabled=false}};
 const field=(name,label,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
 const select=(n,label,options)=>'<label>'+label+'<select name="'+n+'">'+options.map(([v,t])=>'<option value="'+escape(v)+'">'+escape(t)+'</option>').join('')+'</select></label>';
 const note=(n,label)=>'<label>'+label+'<textarea name="'+n+'" required></textarea></label>';
@@ -41,7 +46,7 @@ if(buyer){
         if(!confirm(accept?'Accept this quotation, close the job and decline other submitted quotations?':'Reject this quotation?'))return;
         button.disabled=true;
         try{await run(client.rpc('decide_quotation',{quote_id:quote.id,accept_quote:accept}));await render();msg.textContent='Decision saved.'}
-        catch(error){msg.textContent=error.message;button.disabled=false}
+        catch(error){if(!handleSessionError(error))msg.textContent=error.message;button.disabled=false}
       };
       articles[index].append(button);
     }
@@ -64,12 +69,13 @@ client.auth.onAuthStateChange((event, session) => {
 });
 out.onclick = async () => {
   const {error} = await client.auth.signOut({scope:'local'});
-  if (error && error.name !== 'AuthSessionMissingError') {
+  if (error && handleSessionError(error)) return;
+  if (error) {
     msg.textContent = error.message;
     return;
   }
   showSignedOut('You are signed out.');
 };
-render().catch(e=>{msg.textContent=e.message;app.textContent='Unable to load dashboard.'});
+render().catch(e=>{if(handleSessionError(e))return;msg.textContent=e.message;app.textContent='Unable to load dashboard.'});
 </script></html>
 
