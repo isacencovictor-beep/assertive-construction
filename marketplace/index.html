@@ -41,7 +41,7 @@ function contactCard(id){
 function sharingForm(job){
   if(job.owner_id!==user.id)return '';
   const c=byJob.get(job.id)||{};
-  return '<details><summary>Manage customer contact details</summary><form class="share-contact" data-job="'+escape(job.id)+'">'+
+  return '<details><summary class="revise-quote">Manage customer contact details</summary><form class="share-contact" data-job="'+escape(job.id)+'">'+
     [['contact_name','Contact name',120],['phone','Phone',40],['address','Full address',400],['postcode','Postcode',16]].map(([name,label,max])=>field(name,label,'text','required maxlength="'+max+'" value="'+escape(c[name]||(name==='contact_name'?profile.display_name:''))+'"')).join('')+
     '<label><input type="checkbox" required> I agree to share these details with every signed-in trader while this job is open and with traders who quoted after it closes.</label><button>Share details</button></form>'+
     (c.share_with_traders?'<form class="stop-sharing" data-job="'+escape(job.id)+'"><button>Stop sharing</button></form>':'')+'</details>';
