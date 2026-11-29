@@ -48,8 +48,22 @@ const demoJobs=Array.from({length:100},(_,i)=>{
   const [category,title,unit,scope]=demoScopes[trade];
   return {customer:demoCustomersFirst[group]+' '+demoCustomersLast[trade],area:demoTowns[(group+trade)%10],category,title,scope,quantity:(['doors','units','panels','shelves'].includes(unit)?2:8)+group,unit};
 });
-function demoList(page){
-  return demoJobs.slice(page*10,page*10+10).map(job=>'<article><small>Demo · '+escape(job.category)+'</small><h3>'+escape(job.title)+'</h3><p>'+escape(job.customer)+' · '+escape(job.area)+'</p><p>'+job.quantity+' '+escape(job.unit)+'. '+escape(job.scope)+'</p></article>').join('');
+const townsForDistance={
+ daventry:[52.257,-1.161,'NN11'],northampton:[52.24,-0.903,'NN1'],rugby:[52.37,-1.26,'CV21'],towcester:[52.13,-0.99,'NN12'],banbury:[52.06,-1.34,'OX16'],kettering:[52.40,-0.73,'NN16'],wellingborough:[52.30,-0.69,'NN8'],brackley:[52.03,-1.15,'NN13'],southam:[52.25,-1.39,'CV47'],'market harborough':[52.48,-0.92,'LE16']
+};
+function milesBetween(a,b){
+  if(!a||!b)return null;
+  const rad=Math.PI/180;
+  const h=Math.sin((a[0]-b[0])*rad/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin((a[1]-b[1])*rad/2)**2;
+  return 7918*Math.asin(Math.sqrt(Math.min(1,h)));
+}
+function opportunityTools(){
+ return '<section id="finder"><h2>Find opportunities</h2>'+field('location','Your UK postcode (for distance)','text','placeholder="e.g. NN11 4AB"')+'<button type="button" id="locate">Use postcode</button><p id="location-status" role="status"></p>'+field('search','Search title, town or postcode district')+select('sort','Sort by',[['new','Newest first'],['old','Oldest first'],['near','Nearest first'],['far','Farthest first']])+select('radius','Distance',[['','Any distance'],['10','Within 10 miles'],['25','Within 25 miles'],['50','Within 50 miles']])+select('trade','Trade',[['','All trades'],...Array.from(new Set([...categoriesForFinder,...demoScopes.map(x=>x[0])])).sort().map(x=>[x,x])])+'<small>Distances are approximate straight-line miles to the job town. Looking up a postcode sends it to postcodes.io.</small><p id="match-count" role="status"></p></section>';
+}
+let categoriesForFinder=[];
+
+function demoList(page,items=demoJobs){
+  return items.slice(page*10,page*10+10).map(job=>'<article><small>Demo · '+escape(job.category)+'</small><h3>'+escape(job.title)+'</h3><p>'+escape(job.customer)+' · '+escape(job.area)+' · '+escape(job.district||'')+'</p><p>'+escape(job.date||'')+(job.distance!=null?' · approx. '+job.distance.toFixed(1)+' mi':'')+'</p><p>'+job.quantity+' '+escape(job.unit)+'. '+escape(job.scope)+'</p></article>').join('');
 }
 async function render(){const auth=await client.auth.getSession();if(auth.error)throw auth.error;user=auth.data.session?.user;if(!user){authScreen();return}out.hidden=false;profile=await run(client.from('profiles').select('*').eq('id',user.id).maybeSingle());if(!profile){await onboard();return}role=user.app_metadata?.role==='admin'?'admin':profile.role;if(role==='admin'&&user.app_metadata?.role!=='admin')throw Error('Administrator access requires server authorisation.');
 if(role==='trader'){const p=await run(client.from('trader_profiles').select('user_id').eq('user_id',user.id).maybeSingle());if(!p)await run(client.from('trader_profiles').insert({user_id:user.id}))}
@@ -79,7 +93,8 @@ const customerByQuote=new Map(customers.map(row=>[row.quotation_id,row]));
 const admin=role==='admin',trader=role==='trader',buyer=role==='customer'||role==='company';
 app.innerHTML='<h1>'+escape(role[0].toUpperCase()+role.slice(1))+' dashboard</h1><p>Welcome, '+escape(profile.display_name)+'</p><div class="grid"><section><small>Visible jobs</small><h2>'+jobs.length+'</h2></section><section><small>Quotations</small><h2>'+quotes.length+'</h2></section></div>';
 if(buyer){app.innerHTML+='<section><h2>Post a job</h2><form id="job">'+field('title','Job title','text','required maxlength="200"')+note('description','Scope of work')+field('area','Town / area','text','required')+select('category_id','Trade',categories.map(c=>[c.id,c.name]))+select('sector','Sector',[['private','Private'],['commercial','Commercial']])+select('pricing_mode','Pricing',[['fixed','Fixed price'],['hourly','Hourly']])+(role==='company'?field('budget_max','Maximum budget (�)','number','min="0" step="0.01"'):'')+field('desired_start','Desired start','date')+'<button>Publish job</button></form></section>'}
-app.innerHTML+='<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' &middot; '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(role!=='customer'&&j.budget_max!==null?' &middot; Up to '+money(j.budget_max):'')+'</p>'+contactCard(j.id)+sharingForm(j)+(role==='customer'&&j.owner_id===user.id?'<details class="job-media" data-job="'+escape(j.id)+'"><summary class="revise-quote">Work area photos and videos</summary><p>'+(sharedMedia.has(j.id)?'Shared with signed-in traders while this job is open.':'Private to you.')+' Up to 50 MiB per file.</p><button type="button" class="media-consent">'+(sharedMedia.has(j.id)?'Stop sharing media':'Share photos and videos with traders')+'</button><form><label>Add photos or videos<input type="file" name="files" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" multiple required></label><button>Upload files</button></form><div class="gallery"></div></details>':trader?traderMediaPanel(j.id):'')+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div>'+(trader?'<section><h2>Sample open opportunities (100)</h2><p>Fictional customer briefs for browsing.</p><div id="demo-list" class="grid">'+demoList(0)+'</div><button id="demo-prev" disabled>Previous</button> <span id="demo-page">1 of 10</span> <button id="demo-next">Next</button></section>':'')+'<h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p><strong>Customer</strong> '+escape(customerByQuote.get(q.id)?.customer_name||'Unavailable')+'</p><p><strong>Job area</strong> '+escape(customerByQuote.get(q.id)?.job_area||'Unavailable')+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+contactCard(q.job_id)+(trader?traderMediaPanel(q.job_id):'')+(trader&&['submitted','withdrawn'].includes(q.status)&&jobs.some(j=>j.id===q.job_id&&j.status==='open')?'<details><summary class="'+(q.status==='withdrawn'?'revise-quote':'')+'">'+ (q.status==='withdrawn'?'Revise and resubmit':'Edit quotation')+'</summary><form class="revision" data-id="'+escape(q.id)+'">'+field('amount','Price (£)','number','required min="0.01" step="0.01" max="999999999" value="'+escape(q.amount)+'"')+'<label>Quotation details<textarea required name="description">'+escape(q.description)+'</textarea></label><button>'+(q.status==='withdrawn'?'Resubmit quotation':'Save changes')+'</button></form></details>':'')+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
+categoriesForFinder=categories.map(c=>c.name);
+app.innerHTML+=(trader?opportunityTools():'')+'<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid" id="job-grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' &middot; '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(role!=='customer'&&j.budget_max!==null?' &middot; Up to '+money(j.budget_max):'')+'</p>'+contactCard(j.id)+sharingForm(j)+(role==='customer'&&j.owner_id===user.id?'<details class="job-media" data-job="'+escape(j.id)+'"><summary class="revise-quote">Work area photos and videos</summary><p>'+(sharedMedia.has(j.id)?'Shared with signed-in traders while this job is open.':'Private to you.')+' Up to 50 MiB per file.</p><button type="button" class="media-consent">'+(sharedMedia.has(j.id)?'Stop sharing media':'Share photos and videos with traders')+'</button><form><label>Add photos or videos<input type="file" name="files" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" multiple required></label><button>Upload files</button></form><div class="gallery"></div></details>':trader?traderMediaPanel(j.id):'')+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div>'+(trader?'<section><h2>Sample open opportunities (100)</h2><p>Fictional customer briefs for browsing.</p><div id="demo-list" class="grid">'+demoList(0)+'</div><button id="demo-prev" disabled>Previous</button> <span id="demo-page">1 of 10</span> <button id="demo-next">Next</button></section>':'')+'<h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p><strong>Customer</strong> '+escape(customerByQuote.get(q.id)?.customer_name||'Unavailable')+'</p><p><strong>Job area</strong> '+escape(customerByQuote.get(q.id)?.job_area||'Unavailable')+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+contactCard(q.job_id)+(trader?traderMediaPanel(q.job_id):'')+(trader&&['submitted','withdrawn'].includes(q.status)&&jobs.some(j=>j.id===q.job_id&&j.status==='open')?'<details><summary class="'+(q.status==='withdrawn'?'revise-quote':'')+'">'+ (q.status==='withdrawn'?'Revise and resubmit':'Edit quotation')+'</summary><form class="revision" data-id="'+escape(q.id)+'">'+field('amount','Price (£)','number','required min="0.01" step="0.01" max="999999999" value="'+escape(q.amount)+'"')+'<label>Quotation details<textarea required name="description">'+escape(q.description)+'</textarea></label><button>'+(q.status==='withdrawn'?'Resubmit quotation':'Save changes')+'</button></form></details>':'')+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
 for(const panel of document.querySelectorAll('.job-media')){
   const bucket=client.storage.from('job-area-media');
   const gallery=panel.querySelector('.gallery');
@@ -157,17 +172,63 @@ document.querySelectorAll('.revision').forEach(form=>{
   });
 });
 if(trader){
-  let page=0;
-  const changePage=step=>{
-    page=Math.max(0,Math.min(9,page+step));
-    document.querySelector('#demo-list').innerHTML=demoList(page);
-    document.querySelector('#demo-page').textContent=(page+1)+' of 10';
+  const finder=document.querySelector('#finder'),grid=document.querySelector('#job-grid');
+  const control=name=>finder.querySelector('[name="'+name+'"]');
+  const town=area=>townsForDistance[String(area).trim().toLowerCase()];
+  const cards=Array.from(grid.querySelectorAll(':scope > article'));
+  const live=jobs.map((j,i)=>{
+    const label=document.createElement('small');cards[i].querySelector('h3').after(label);
+    return {...j,category:categories.find(c=>c.id===j.category_id)?.name||'',district:town(j.area)?.[2]||'',date:j.created_at.slice(0,10),stamp:Date.parse(j.created_at),label,card:cards[i]};
+  });
+  const samples=demoJobs.map((j,i)=>{
+    const date=new Date(Date.UTC(2026,10,29)-((i*37)%100)*86400000).toISOString().slice(0,10);
+    return {...j,district:town(j.area)?.[2]||'',date,stamp:Date.parse(date)};
+  });
+  let origin=null,page=0,request=0;
+  function filtered(rows){
+    const term=control('search').value.trim().toLowerCase(),sort=control('sort').value;
+    return rows.map(j=>({...j,distance:milesBetween(origin,town(j.area))})).filter(j=>
+      [j.title,j.area,j.district].join(' ').toLowerCase().includes(term)&&(!control('trade').value||j.category===control('trade').value)&&
+      (!origin||!control('radius').value||(j.distance!==null&&j.distance<=Number(control('radius').value))))
+      .sort((a,b)=>{
+        if(origin&&['near','far'].includes(sort)){
+          if(a.distance===null||b.distance===null)return Number(a.distance===null)-Number(b.distance===null);
+          return (a.distance-b.distance)*(sort==='near'?1:-1)||b.stamp-a.stamp;
+        }
+        return sort==='old'?a.stamp-b.stamp:b.stamp-a.stamp;
+      });
+  }
+  function draw(){
+    const matches=filtered(live),demos=filtered(samples);
+    cards.forEach(c=>c.hidden=true);
+    for(const j of matches){j.card.hidden=false;grid.append(j.card);j.label.textContent='Posted '+j.date+(j.distance!==null?' · approx. '+j.distance.toFixed(1)+' mi':'')+(j.district?' · '+j.district+' (town centre)':'');}
+    const pages=Math.ceil(demos.length/10);page=Math.min(page,Math.max(0,pages-1));
+    document.querySelector('#demo-list').innerHTML=demoList(page,demos)||'<p>No matching samples.</p>';
+    document.querySelector('#demo-page').textContent=pages?(page+1)+' of '+pages:'0 matches';
     document.querySelector('#demo-prev').disabled=page===0;
-    document.querySelector('#demo-next').disabled=page===9;
-    document.querySelector('#demo-list').scrollIntoView({block:'start'});
+    document.querySelector('#demo-next').disabled=page+1>=pages;
+    finder.querySelector('#match-count').textContent=matches.length+' live · '+demos.length+' sample matches';
+    control('radius').disabled=!origin;
+    for(const option of control('sort').options)if(['near','far'].includes(option.value))option.disabled=!origin;
+  }
+  finder.oninput=e=>{page=0;if(e.target===control('location')){request++;origin=null;control('sort').value='new';finder.querySelector('#location-status').textContent='';}draw()};
+  finder.querySelector('#locate').onclick=async()=>{
+    const token=++request,value=control('location').value.trim().toUpperCase();
+    const status=finder.querySelector('#location-status');
+    try{
+      let coords=Object.values(townsForDistance).find(t=>t[2]===value);
+      if(!coords){
+        if(!/^[A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2}$/.test(value))throw Error('Enter a full UK postcode or a listed town-centre district.');
+        const response=await fetch('https://api.postcodes.io/postcodes/'+encodeURIComponent(value));
+        if(!response.ok)throw Error('Postcode lookup failed. Check the postcode or try again.');
+        const {result}=await response.json();coords=[result.latitude,result.longitude];
+      }
+      if(token!==request)return;origin=coords;page=0;control('sort').value='near';status.textContent='Showing distances from '+value;draw();
+    }catch(error){if(token===request)status.textContent=error.message}
   };
-  document.querySelector('#demo-prev').onclick=()=>changePage(-1);
-  document.querySelector('#demo-next').onclick=()=>changePage(1);
+  document.querySelector('#demo-prev').onclick=()=>{page--;draw()};
+  document.querySelector('#demo-next').onclick=()=>{page++;draw()};
+  draw();
 }
 if(buyer){
   const articles=app.querySelectorAll('.grid:last-child article');
