@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#142923;font:16px system-ui}header{background:#142923;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center}header strong{font-size:22px}main{max-width:1100px;margin:32px auto;padding:0 20px}section,article{background:white;border:1px solid #dce5df;border-radius:14px;padding:22px;margin-bottom:16px}h1,h2{margin-top:0}button{background:#196646;color:white;border:0;border-radius:8px;padding:12px 18px;cursor:pointer;font-weight:600}button:disabled{opacity:.5}input,select,textarea{display:block;width:100%;padding:12px;border:1px solid #bbc9c1;border-radius:7px;margin:6px 0 12px;font:inherit}label{font-weight:600}small{color:#52665c}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.badge{background:#e7f5ed;padding:5px 10px;border-radius:20px}#message{white-space:pre-wrap;margin:12px 0;color:#a33}footer{text-align:center;padding:20px;color:#52665c}form{max-width:650px}
 </style>
-<header><strong>ASSERTIVE / CONSTRUCTION</strong><button id="logout" hidden>Sign out</button></header><main><div id="message" role="status"></div><div id="app">Loading.</div></main><footer>UK construction marketplace � GBP</footer>
+<header><strong>ASSERTIVE / CONSTRUCTION</strong><button id="logout" hidden>Sign out</button></header><main><div id="message" role="status"></div><div id="app">Loading.</div></main><footer>UK construction marketplace &middot; GBP</footer>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 const client=createClient('https://djfntceifvodjztiktek.supabase.co', 'sb_publishable__svW6O4I9ph5pV_U7Q5jEQ__P2CcmvJ');
@@ -33,25 +33,14 @@ const [jobs,quotes,categories]=await Promise.all([run(client.from('jobs').select
 const admin=role==='admin',trader=role==='trader',buyer=role==='customer'||role==='company';
 app.innerHTML='<h1>'+escape(role[0].toUpperCase()+role.slice(1))+' dashboard</h1><p>Welcome, '+escape(profile.display_name)+'</p><div class="grid"><section><small>Visible jobs</small><h2>'+jobs.length+'</h2></section><section><small>Quotations</small><h2>'+quotes.length+'</h2></section></div>';
 if(buyer){app.innerHTML+='<section><h2>Post a job</h2><form id="job">'+field('title','Job title','text','required maxlength="200"')+note('description','Scope of work')+field('area','Town / area','text','required')+select('category_id','Trade',categories.map(c=>[c.id,c.name]))+select('sector','Sector',[['private','Private'],['commercial','Commercial']])+select('pricing_mode','Pricing',[['fixed','Fixed price'],['hourly','Hourly']])+field('budget_max','Maximum budget (�)','number','min="0" step="0.01"')+field('desired_start','Desired start','date')+'<button>Publish job</button></form></section>'}
-app.innerHTML+='<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' � '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(j.budget_max!==null?' � Up to '+money(j.budget_max):'')+'</p>'+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div><h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
-if(trader){
-  const cards=app.querySelectorAll('.grid:last-child article');
-  quotes.forEach((quote,index)=>{
-    if(!['submitted','withdrawn'].includes(quote.status) || !jobs.some(job=>job.id===quote.job_id && job.status==='open')) return;
-    const details=document.createElement('details');
-    const withdrawn=quote.status==='withdrawn';
-    details.innerHTML='<summary>'+ (withdrawn?'Revise and resubmit':'Edit quotation')+'</summary><form>'+field('amount','Price (£)','number','min="0.01" max="999999999" step="0.01" required')+note('description','Quotation details')+'<button>'+(withdrawn?'Resubmit quotation':'Save changes')+'</button></form>';
-    const form=details.querySelector('form');
-    form.elements.amount.value=quote.amount;
-    form.elements.description.value=quote.description;
-    form.onsubmit=action(async data=>{
-      await run(client.rpc('revise_quotation',{quote_id:quote.id,new_amount:Number(data.get('amount')),new_description:data.get('description')}));
-      await render();
-      msg.textContent=withdrawn?'Quotation resubmitted.':'Quotation updated.';
-    });
-    cards[index].append(details);
+app.innerHTML+='<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' &middot; '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(j.budget_max!==null?' &middot; Up to '+money(j.budget_max):'')+'</p>'+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div><h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+(trader&&['submitted','withdrawn'].includes(q.status)&&jobs.some(j=>j.id===q.job_id&&j.status==='open')?'<details><summary>'+ (q.status==='withdrawn'?'Revise and resubmit':'Edit quotation')+'</summary><form class="revision" data-id="'+escape(q.id)+'">'+field('amount','Price (£)','number','required min="0.01" step="0.01" max="999999999" value="'+escape(q.amount)+'"')+'<label>Quotation details<textarea required name="description">'+escape(q.description)+'</textarea></label><button>'+(q.status==='withdrawn'?'Resubmit quotation':'Save changes')+'</button></form></details>':'')+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
+document.querySelectorAll('.revision').forEach(form=>{
+  form.onsubmit=action(async data=>{
+    await run(client.rpc('revise_quotation',{quote_id:form.dataset.id,new_amount:Number(data.get('amount')),new_description:data.get('description')}));
+    await render();
+    msg.textContent='Quotation submitted with your changes.';
   });
-}
+});
 if(buyer){
   const articles=app.querySelectorAll('.grid:last-child article');
   quotes.forEach((quote,index)=>{
@@ -70,7 +59,7 @@ if(buyer){
     }
   });
 }
-if(admin){const users=await run(client.from('profiles').select('display_name,role,created_at'));app.innerHTML+='<section><h2>Registered users ('+users.length+')</h2>'+users.map(u=>'<p>'+escape(u.display_name)+' � '+escape(u.role)+'</p>').join('')+'</section>'}
+if(admin){const users=await run(client.from('profiles').select('display_name,role,created_at'));app.innerHTML+='<section><h2>Registered users ('+users.length+')</h2>'+users.map(u=>'<p>'+escape(u.display_name)+' &middot; '+escape(u.role)+'</p>').join('')+'</section>'}
 if(buyer)document.querySelector('#job').onsubmit=action(async f=>{await run(client.from('jobs').insert({owner_id:user.id,title:f.get('title'),description:f.get('description'),area:f.get('area'),category_id:Number(f.get('category_id')),sector:f.get('sector'),pricing_mode:f.get('pricing_mode'),budget_max:f.get('budget_max')===''?null:Number(f.get('budget_max')),desired_start:f.get('desired_start')||null,status:'open'}));await render();msg.textContent='Job published.'});
 document.querySelectorAll('.quote').forEach(f=>f.onsubmit=action(async d=>{const j=jobs.find(j=>j.id===f.dataset.job);await run(client.from('quotations').insert({job_id:j.id,trader_id:user.id,amount:Number(d.get('amount')),description:d.get('description'),pricing_mode:j.pricing_mode}));await render();msg.textContent='Quotation submitted.'}));
 document.querySelectorAll('.withdraw').forEach(f=>f.onsubmit=action(async()=>{await run(client.from('quotations').update({status:'withdrawn'}).eq('id',f.dataset.id).select().single());await render()}));
