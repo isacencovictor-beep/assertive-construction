@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assertive Construction</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#142923;font:16px system-ui}header{background:#142923;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center}header strong{font-size:22px}main{max-width:1100px;margin:32px auto;padding:0 20px}section,article{background:white;border:1px solid #dce5df;border-radius:14px;padding:22px;margin-bottom:16px}h1,h2{margin-top:0}button{background:#196646;color:white;border:0;border-radius:8px;padding:12px 18px;cursor:pointer;font-weight:600}button:disabled{opacity:.5}input,select,textarea{display:block;width:100%;padding:12px;border:1px solid #bbc9c1;border-radius:7px;margin:6px 0 12px;font:inherit}label{font-weight:600}small{color:#52665c}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.badge{background:#e7f5ed;padding:5px 10px;border-radius:20px}#message{white-space:pre-wrap;margin:12px 0;color:#a33}footer{text-align:center;padding:20px;color:#52665c}form{max-width:650px}
+</style>
+<header><strong>ASSERTIVE / CONSTRUCTION</strong><button id="logout" hidden>Sign out</button></header><main><div id="message" role="status"></div><div id="app">Loading.</div></main><footer>UK construction marketplace � GBP</footer>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
+const client=createClient('https://djfntceifvodjztiktek.supabase.co', 'sb_publishable__svW6O4I9ph5pV_U7Q5jEQ__P2CcmvJ');
+const app=document.querySelector('#app'), msg=document.querySelector('#message'), out=document.querySelector('#logout');
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>Number(n).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+const run=async q=>{const {data,error}=await q;if(error)throw Error(error.message);return data};
+const action=fn=>async e=>{e.preventDefault();const b=e.submitter||e.currentTarget;b.disabled=true;msg.textContent='';try{await fn(new FormData(e.target))}catch(err){msg.textContent=err.message}finally{b.disabled=false}};
+const field=(name,label,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
+const select=(n,label,options)=>'<label>'+label+'<select name="'+n+'">'+options.map(([v,t])=>'<option value="'+escape(v)+'">'+escape(t)+'</option>').join('')+'</select></label>';
+const note=(n,label)=>'<label>'+label+'<textarea name="'+n+'" required></textarea></label>';
+const roles=[['customer','Customer'],['trader','Trader'],['company','Company']];
+let user,profile,role;
+function authScreen(){out.hidden=true;app.innerHTML='<h1>Find the right people for every project.</h1><div class="grid"><section><h2>Sign in</h2><form id="login">'+field('email','Email','email','required')+field('password','Password','password','required')+'<button>Sign in</button></form></section><section><h2>Create account</h2><form id="register">'+field('name','Full name','text','required maxlength="120"')+select('role','Account type',roles)+field('email','Email','email','required')+field('password','Password','password','required minlength="8"')+'<button>Register</button></form></section></div>';
+document.querySelector('#login').onsubmit=action(async f=>{await run(client.auth.signInWithPassword({email:f.get('email'),password:f.get('password')}));await render()});
+document.querySelector('#register').onsubmit=action(async f=>{const data=await run(client.auth.signUp({email:f.get('email'),password:f.get('password'),options:{data:{display_name:f.get('name'),requested_role:f.get('role')}}}));if(data.session)await render();else msg.textContent='Check your email to confirm your account, then sign in.'});}
+async function onboard(){app.innerHTML='<section><h2>Complete your profile</h2><form id="setup">'+field('name','Display name','text','required maxlength="120"')+select('role','Account type',roles)+'<button>Continue</button></form></section>';const f=document.querySelector('#setup');f.elements.name.value=user.user_metadata?.display_name||'';if(roles.some(([x])=>x===user.user_metadata?.requested_role))f.elements.role.value=user.user_metadata.requested_role;f.onsubmit=action(async d=>{await run(client.from('profiles').insert({id:user.id,display_name:d.get('name'),role:d.get('role')}));await render()})}
+async function render(){const auth=await client.auth.getSession();if(auth.error)throw auth.error;user=auth.data.session?.user;if(!user){authScreen();return}out.hidden=false;profile=await run(client.from('profiles').select('*').eq('id',user.id).maybeSingle());if(!profile){await onboard();return}role=user.app_metadata?.role==='admin'?'admin':profile.role;if(role==='admin'&&user.app_metadata?.role!=='admin')throw Error('Administrator access requires server authorisation.');
+if(role==='trader'){const p=await run(client.from('trader_profiles').select('user_id').eq('user_id',user.id).maybeSingle());if(!p)await run(client.from('trader_profiles').insert({user_id:user.id}))}
+if(role==='company'){const p=await run(client.from('company_profiles').select('user_id').eq('user_id',user.id).maybeSingle());if(!p)await run(client.from('company_profiles').insert({user_id:user.id,company_name:profile.display_name}))}
+const [jobs,quotes,categories]=await Promise.all([run(client.from('jobs').select('*').order('created_at',{ascending:false})),run(client.from('quotations').select('*').order('created_at',{ascending:false})),run(client.from('trade_categories').select('*').order('name'))]);
+const admin=role==='admin',trader=role==='trader',buyer=role==='customer'||role==='company';
+app.innerHTML='<h1>'+escape(role[0].toUpperCase()+role.slice(1))+' dashboard</h1><p>Welcome, '+escape(profile.display_name)+'</p><div class="grid"><section><small>Visible jobs</small><h2>'+jobs.length+'</h2></section><section><small>Quotations</small><h2>'+quotes.length+'</h2></section></div>';
+if(buyer){app.innerHTML+='<section><h2>Post a job</h2><form id="job">'+field('title','Job title','text','required maxlength="200"')+note('description','Scope of work')+field('area','Town / area','text','required')+select('category_id','Trade',categories.map(c=>[c.id,c.name]))+select('sector','Sector',[['private','Private'],['commercial','Commercial']])+select('pricing_mode','Pricing',[['fixed','Fixed price'],['hourly','Hourly']])+field('budget_max','Maximum budget (�)','number','min="0" step="0.01"')+field('desired_start','Desired start','date')+'<button>Publish job</button></form></section>'}
+app.innerHTML+='<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' � '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(j.budget_max!==null?' � Up to '+money(j.budget_max):'')+'</p>'+(trader&&j.status==='open'?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div><h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' � '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
+if(buyer){
+  const articles=app.querySelectorAll('.grid:last-child article');
+  quotes.forEach((quote,index)=>{
+    const job=jobs.find(item=>item.id===quote.job_id);
+    if(job?.owner_id!==user.id || job.status!=='open' || quote.status!=='submitted')return;
+    for(const accept of [true,false]){
+      const button=document.createElement('button');
+      button.textContent=accept?'Accept quotation':'Reject quotation';
+      button.onclick=async()=>{
+        if(!confirm(accept?'Accept this quotation, close the job and decline other submitted quotations?':'Reject this quotation?'))return;
+        button.disabled=true;
+        try{await run(client.rpc('decide_quotation',{quote_id:quote.id,accept_quote:accept}));await render();msg.textContent='Decision saved.'}
+        catch(error){msg.textContent=error.message;button.disabled=false}
+      };
+      articles[index].append(button);
+    }
+  });
+}
+if(admin){const users=await run(client.from('profiles').select('display_name,role,created_at'));app.innerHTML+='<section><h2>Registered users ('+users.length+')</h2>'+users.map(u=>'<p>'+escape(u.display_name)+' � '+escape(u.role)+'</p>').join('')+'</section>'}
+if(buyer)document.querySelector('#job').onsubmit=action(async f=>{await run(client.from('jobs').insert({owner_id:user.id,title:f.get('title'),description:f.get('description'),area:f.get('area'),category_id:Number(f.get('category_id')),sector:f.get('sector'),pricing_mode:f.get('pricing_mode'),budget_max:f.get('budget_max')===''?null:Number(f.get('budget_max')),desired_start:f.get('desired_start')||null,status:'open'}));await render();msg.textContent='Job published.'});
+document.querySelectorAll('.quote').forEach(f=>f.onsubmit=action(async d=>{const j=jobs.find(j=>j.id===f.dataset.job);await run(client.from('quotations').insert({job_id:j.id,trader_id:user.id,amount:Number(d.get('amount')),description:d.get('description'),pricing_mode:j.pricing_mode}));await render();msg.textContent='Quotation submitted.'}));
+document.querySelectorAll('.withdraw').forEach(f=>f.onsubmit=action(async()=>{await run(client.from('quotations').update({status:'withdrawn'}).eq('id',f.dataset.id).select().single());await render()}));
+}
+out.onclick=async()=>{try{await run(client.auth.signOut());await render()}catch(e){msg.textContent=e.message}};
+render().catch(e=>{msg.textContent=e.message;app.textContent='Unable to load dashboard.'});
+</script></html>
+
