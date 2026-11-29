@@ -174,7 +174,26 @@ document.querySelectorAll('.revision').forEach(form=>{
 if(trader){
   const finder=document.querySelector('#finder'),grid=document.querySelector('#job-grid');
   const control=name=>finder.querySelector('[name="'+name+'"]');
-  const town=area=>townsForDistance[String(area).trim().toLowerCase()];
+  const destinations=new Map(Object.entries(townsForDistance));
+  const town=area=>destinations.get(String(area).trim().toLowerCase());
+  async function resolveJobAreas(){
+    const areas=[...new Set(jobs.map(j=>j.area.trim().toLowerCase()).filter(a=>a&&!town(a)))];
+    for(const area of areas){
+      if(!finder.isConnected)return;
+      try{
+        const postcode=/^[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$/i.test(area);
+        const district=/^[a-z]{1,2}\d[a-z\d]?$/i.test(area);
+        const route=postcode?'postcodes/':district?'outcodes/':'places?q=';
+        const response=await fetch('https://api.postcodes.io/'+route+encodeURIComponent(area));
+        if(!response.ok)continue;
+        const {result}=await response.json();
+        const exact=Array.isArray(result)?result.filter(p=>[p.name_1,p.name_2].some(n=>n?.toLowerCase()===area)):[result];
+        if(exact.length!==1||!Number.isFinite(exact[0]?.latitude)||!Number.isFinite(exact[0]?.longitude))continue;
+        destinations.set(area,[exact[0].latitude,exact[0].longitude]);
+        if(origin&&finder.isConnected)draw();
+      }catch{continue}
+    }
+  }
   const cards=Array.from(grid.querySelectorAll(':scope > article'));
   const live=jobs.map((j,i)=>{
     const label=document.createElement('small');cards[i].querySelector('h3').after(label);
@@ -208,11 +227,11 @@ if(trader){
     document.querySelector('#demo-prev').disabled=page===0;
     document.querySelector('#demo-next').disabled=page+1>=pages;
     finder.querySelector('#match-count').textContent=matches.length+' live · '+demos.length+' sample matches';
-    control('radius').disabled=!origin;
-    for(const option of control('sort').options)if(['near','far'].includes(option.value))option.disabled=!origin;
+    control('radius').disabled=false;
+    for(const option of control('sort').options)if(['near','far'].includes(option.value))option.disabled=false;
   }
-  finder.oninput=e=>{page=0;if(e.target===control('location')){request++;finder.querySelector('#place-options').replaceChildren();origin=null;control('sort').value='new';finder.querySelector('#location-status').textContent='';}draw()};
-  finder.querySelector('#locate').onclick=async()=>{
+  const previousInput=e=>{page=0;if(e.target===control('location')){request++;finder.querySelector('#place-options').replaceChildren();origin=null;control('sort').value='new';finder.querySelector('#location-status').textContent='';}draw()};
+  async function locate(){
     const token=++request,value=control('location').value.trim().toUpperCase();
     const status=finder.querySelector('#location-status');
     try{
@@ -220,11 +239,12 @@ if(trader){
       options.replaceChildren();
       function use(coords,label){
         if(token!==request)return;
-        origin=coords;page=0;control('sort').value='near';
+        origin=coords;page=0;if(!['near','far'].includes(control('sort').value))control('sort').value='near';
         status.textContent='Showing distances from '+label;
         options.replaceChildren();draw();
       }
       if(!value)throw Error('Enter a postcode or place name.');
+      const local=town(value);if(local){use(local,value);return}
       const district=Object.values(townsForDistance).find(t=>t[2]===value);
       if(district){use(district,value);return}
       const full=/^[A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2}$/.test(value);
@@ -240,6 +260,7 @@ if(trader){
         if(full||outcode){use([result.latitude,result.longitude],value);return}
         const places=(result||[]).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude));
         if(!places.length)throw Error('No places found. Try another spelling or a postcode.');
+        if(places.length===1){const p=places[0];use([p.latitude,p.longitude],p.name_1);return}
         status.textContent='Choose your location';
         for(const place of places){
           const label=[place.name_1,place.county_unitary,place.outcode].filter(Boolean).join(', ');
@@ -253,6 +274,18 @@ if(trader){
       }
     }catch(error){if(token===request)status.textContent=error.message}
   };
+  finder.querySelector('#locate').onclick=locate;
+  control('location').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();locate()}};
+  finder.oninput=e=>{if(e.target.tagName!=='SELECT')previousInput(e)};
+  finder.onchange=e=>{
+    if(e.target.tagName!=='SELECT')return;
+    page=0;draw();
+    if(!origin&&(control('radius').value||['near','far'].includes(control('sort').value))){
+      if(control('location').value.trim())locate();
+      else{finder.querySelector('#location-status').textContent='Enter your postcode or town, then press Enter to apply the distance filter.';control('location').focus()}
+    }
+  };
+  resolveJobAreas();
   document.querySelector('#demo-prev').onclick=()=>{page--;draw()};
   document.querySelector('#demo-next').onclick=()=>{page++;draw()};
   draw();
