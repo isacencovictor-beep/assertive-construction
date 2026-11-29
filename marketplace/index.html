@@ -59,7 +59,7 @@ function milesBetween(a,b){
   return 7918*Math.asin(Math.sqrt(Math.min(1,h)));
 }
 function opportunityTools(){
- return '<section id="finder"><h2>Find opportunities</h2>'+field('location','Your postcode, town, village or city','text','placeholder="e.g. Daventry, Weedon Bec or NN11 4AB"')+'<button type="button" id="locate">Find location</button><div id="place-options"></div><p id="location-status" role="status"></p>'+field('search','Search title, town or postcode district')+select('sort','Sort by',[['new','Newest first'],['old','Oldest first'],['near','Nearest first'],['far','Farthest first']])+select('radius','Distance',[['','Any distance'],['10','Within 10 miles'],['25','Within 25 miles'],['50','Within 50 miles']])+select('trade','Trade',[['','All trades'],...Array.from(new Set([...categoriesForFinder,...demoScopes.map(x=>x[0])])).sort().map(x=>[x,x])])+'<small>Distances are approximate straight-line miles to the job town. Location searches use postcodes.io. Place names cover Great Britain. For Northern Ireland, enter a postcode.</small><p id="match-count" role="status"></p></section>';
+ return '<section id="finder"><h2>Find opportunities</h2>'+field('location','Your postcode, town, village or city','text','placeholder="e.g. Daventry, Weedon Bec or NN11 4AB"')+'<button type="button" id="locate">Find location</button><div id="place-options"></div><p id="location-status" role="status"></p>'+field('search','Search title, town or postcode district')+select('sort','Sort by',[['new','Newest first'],['old','Oldest first'],['near','Nearest first'],['far','Farthest first']])+field('radius','Distance (miles)','number','min="0" step="any" placeholder="Any distance"')+select('trade','Trade',[['','All trades'],...Array.from(new Set([...categoriesForFinder,...demoScopes.map(x=>x[0])])).sort().map(x=>[x,x])])+'<small>Distances are approximate straight-line miles to the job town. Location searches use postcodes.io. Place names cover Great Britain. For Northern Ireland, enter a postcode.</small><p id="match-count" role="status"></p></section>';
 }
 let categoriesForFinder=[];
 
@@ -281,6 +281,7 @@ if(trader){
       });
   }
   function draw(){
+    if(!control('radius').validity.valid){control('radius').reportValidity();return}
     const matches=filtered(live),demos=filtered(samples);
     cards.forEach(c=>c.hidden=true);
     for(const j of matches){j.card.hidden=false;grid.append(j.card);j.label.textContent='Posted '+j.date+(j.distance!==null?' · approx. '+j.distance.toFixed(1)+' mi':'')+(j.district?' · '+j.district+' (town centre)':'');}
@@ -341,7 +342,7 @@ if(trader){
   control('location').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();locate()}};
   finder.oninput=e=>{if(e.target.tagName!=='SELECT')previousInput(e)};
   finder.onchange=e=>{
-    if(e.target.tagName!=='SELECT')return;
+    if(e.target.tagName!=='SELECT'&&e.target!==control('radius'))return;
     page=0;draw();
     if(!origin&&(control('radius').value||['near','far'].includes(control('sort').value))){
       if(control('location').value.trim())locate();
