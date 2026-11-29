@@ -58,7 +58,7 @@ function milesBetween(a,b){
   return 7918*Math.asin(Math.sqrt(Math.min(1,h)));
 }
 function opportunityTools(){
- return '<section id="finder"><h2>Find opportunities</h2>'+field('location','Your UK postcode (for distance)','text','placeholder="e.g. NN11 4AB"')+'<button type="button" id="locate">Use postcode</button><p id="location-status" role="status"></p>'+field('search','Search title, town or postcode district')+select('sort','Sort by',[['new','Newest first'],['old','Oldest first'],['near','Nearest first'],['far','Farthest first']])+select('radius','Distance',[['','Any distance'],['10','Within 10 miles'],['25','Within 25 miles'],['50','Within 50 miles']])+select('trade','Trade',[['','All trades'],...Array.from(new Set([...categoriesForFinder,...demoScopes.map(x=>x[0])])).sort().map(x=>[x,x])])+'<small>Distances are approximate straight-line miles to the job town. Looking up a postcode sends it to postcodes.io.</small><p id="match-count" role="status"></p></section>';
+ return '<section id="finder"><h2>Find opportunities</h2>'+field('location','Your postcode, town, village or city','text','placeholder="e.g. Daventry, Weedon Bec or NN11 4AB"')+'<button type="button" id="locate">Find location</button><div id="place-options"></div><p id="location-status" role="status"></p>'+field('search','Search title, town or postcode district')+select('sort','Sort by',[['new','Newest first'],['old','Oldest first'],['near','Nearest first'],['far','Farthest first']])+select('radius','Distance',[['','Any distance'],['10','Within 10 miles'],['25','Within 25 miles'],['50','Within 50 miles']])+select('trade','Trade',[['','All trades'],...Array.from(new Set([...categoriesForFinder,...demoScopes.map(x=>x[0])])).sort().map(x=>[x,x])])+'<small>Distances are approximate straight-line miles to the job town. Location searches use postcodes.io. Place names cover Great Britain. For Northern Ireland, enter a postcode.</small><p id="match-count" role="status"></p></section>';
 }
 let categoriesForFinder=[];
 
@@ -211,19 +211,46 @@ if(trader){
     control('radius').disabled=!origin;
     for(const option of control('sort').options)if(['near','far'].includes(option.value))option.disabled=!origin;
   }
-  finder.oninput=e=>{page=0;if(e.target===control('location')){request++;origin=null;control('sort').value='new';finder.querySelector('#location-status').textContent='';}draw()};
+  finder.oninput=e=>{page=0;if(e.target===control('location')){request++;finder.querySelector('#place-options').replaceChildren();origin=null;control('sort').value='new';finder.querySelector('#location-status').textContent='';}draw()};
   finder.querySelector('#locate').onclick=async()=>{
     const token=++request,value=control('location').value.trim().toUpperCase();
     const status=finder.querySelector('#location-status');
     try{
-      let coords=Object.values(townsForDistance).find(t=>t[2]===value);
-      if(!coords){
-        if(!/^[A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2}$/.test(value))throw Error('Enter a full UK postcode or a listed town-centre district.');
-        const response=await fetch('https://api.postcodes.io/postcodes/'+encodeURIComponent(value));
-        if(!response.ok)throw Error('Postcode lookup failed. Check the postcode or try again.');
-        const {result}=await response.json();coords=[result.latitude,result.longitude];
+      const options=finder.querySelector('#place-options');
+      options.replaceChildren();
+      function use(coords,label){
+        if(token!==request)return;
+        origin=coords;page=0;control('sort').value='near';
+        status.textContent='Showing distances from '+label;
+        options.replaceChildren();draw();
       }
-      if(token!==request)return;origin=coords;page=0;control('sort').value='near';status.textContent='Showing distances from '+value;draw();
+      if(!value)throw Error('Enter a postcode or place name.');
+      const district=Object.values(townsForDistance).find(t=>t[2]===value);
+      if(district){use(district,value);return}
+      const full=/^[A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2}$/.test(value);
+      const outcode=/^[A-Z]{1,2}[0-9][A-Z0-9]?$/.test(value);
+      const route=full?'postcodes/':outcode?'outcodes/':'places?q=';
+      status.textContent='Finding location…';
+      try{
+        const response=await fetch('https://api.postcodes.io/'+route+encodeURIComponent(value));
+        if(token!==request)return;
+        if(!response.ok)throw Error(response.status===404?'Location not found. Try a nearby place or postcode.':'Location service unavailable. Try again.');
+        const {result}=await response.json();
+        if(token!==request)return;
+        if(full||outcode){use([result.latitude,result.longitude],value);return}
+        const places=(result||[]).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude));
+        if(!places.length)throw Error('No places found. Try another spelling or a postcode.');
+        status.textContent='Choose your location';
+        for(const place of places){
+          const label=[place.name_1,place.county_unitary,place.outcode].filter(Boolean).join(', ');
+          const button=document.createElement('button');button.type='button';button.textContent=label;
+          button.onclick=()=>use([place.latitude,place.longitude],label);
+          options.append(button);
+        }
+      }catch(error){
+        const fallback=town(value);
+        if(fallback)use(fallback,value);else throw error;
+      }
     }catch(error){if(token===request)status.textContent=error.message}
   };
   document.querySelector('#demo-prev').onclick=()=>{page--;draw()};
