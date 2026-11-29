@@ -1,0 +1,6 @@
+create table public.shared_job_map_points(job_id uuid primary key references public.jobs(id) on delete cascade, latitude double precision not null check(latitude between -90 and 90), longitude double precision not null check(longitude between -180 and 180),share_with_traders boolean not null default false);
+alter table public.shared_job_map_points enable row level security;
+revoke all on public.shared_job_map_points from public,anon,authenticated;
+grant select,insert,update,delete on public.shared_job_map_points to authenticated;
+create policy owner_controls_job_pin on public.shared_job_map_points for all to authenticated using(exists(select 1 from public.jobs j where j.id=job_id and j.owner_id=auth.uid())) with check(exists(select 1 from public.jobs j where j.id=job_id and j.owner_id=auth.uid()));
+create policy trader_reads_shared_open_pin on public.shared_job_map_points for select to authenticated using(share_with_traders and exists(select 1 from public.jobs j where j.id=job_id and j.status='open') and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='trader'));
