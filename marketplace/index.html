@@ -49,7 +49,56 @@ const customerByQuote=new Map(customers.map(row=>[row.quotation_id,row]));
 const admin=role==='admin',trader=role==='trader',buyer=role==='customer'||role==='company';
 app.innerHTML='<h1>'+escape(role[0].toUpperCase()+role.slice(1))+' dashboard</h1><p>Welcome, '+escape(profile.display_name)+'</p><div class="grid"><section><small>Visible jobs</small><h2>'+jobs.length+'</h2></section><section><small>Quotations</small><h2>'+quotes.length+'</h2></section></div>';
 if(buyer){app.innerHTML+='<section><h2>Post a job</h2><form id="job">'+field('title','Job title','text','required maxlength="200"')+note('description','Scope of work')+field('area','Town / area','text','required')+select('category_id','Trade',categories.map(c=>[c.id,c.name]))+select('sector','Sector',[['private','Private'],['commercial','Commercial']])+select('pricing_mode','Pricing',[['fixed','Fixed price'],['hourly','Hourly']])+(role==='company'?field('budget_max','Maximum budget (�)','number','min="0" step="0.01"'):'')+field('desired_start','Desired start','date')+'<button>Publish job</button></form></section>'}
-app.innerHTML+='<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' &middot; '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(role!=='customer'&&j.budget_max!==null?' &middot; Up to '+money(j.budget_max):'')+'</p>'+contactCard(j.id)+sharingForm(j)+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div><h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p><strong>Customer</strong> '+escape(customerByQuote.get(q.id)?.customer_name||'Unavailable')+'</p><p><strong>Job area</strong> '+escape(customerByQuote.get(q.id)?.job_area||'Unavailable')+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+contactCard(q.job_id)+(trader&&['submitted','withdrawn'].includes(q.status)&&jobs.some(j=>j.id===q.job_id&&j.status==='open')?'<details><summary class="'+(q.status==='withdrawn'?'revise-quote':'')+'">'+ (q.status==='withdrawn'?'Revise and resubmit':'Edit quotation')+'</summary><form class="revision" data-id="'+escape(q.id)+'">'+field('amount','Price (£)','number','required min="0.01" step="0.01" max="999999999" value="'+escape(q.amount)+'"')+'<label>Quotation details<textarea required name="description">'+escape(q.description)+'</textarea></label><button>'+(q.status==='withdrawn'?'Resubmit quotation':'Save changes')+'</button></form></details>':'')+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
+app.innerHTML+='<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' &middot; '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(role!=='customer'&&j.budget_max!==null?' &middot; Up to '+money(j.budget_max):'')+'</p>'+contactCard(j.id)+sharingForm(j)+(role==='customer'&&j.owner_id===user.id?'<details class="job-media" data-job="'+escape(j.id)+'"><summary>Work area photos and videos</summary><p>Private to you. Up to 50 MiB per file.</p><form><label>Add photos or videos<input type="file" name="files" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" multiple required></label><button>Upload files</button></form><div class="gallery"></div></details>':'')+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div><h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p><strong>Customer</strong> '+escape(customerByQuote.get(q.id)?.customer_name||'Unavailable')+'</p><p><strong>Job area</strong> '+escape(customerByQuote.get(q.id)?.job_area||'Unavailable')+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+contactCard(q.job_id)+(trader&&['submitted','withdrawn'].includes(q.status)&&jobs.some(j=>j.id===q.job_id&&j.status==='open')?'<details><summary class="'+(q.status==='withdrawn'?'revise-quote':'')+'">'+ (q.status==='withdrawn'?'Revise and resubmit':'Edit quotation')+'</summary><form class="revision" data-id="'+escape(q.id)+'">'+field('amount','Price (£)','number','required min="0.01" step="0.01" max="999999999" value="'+escape(q.amount)+'"')+'<label>Quotation details<textarea required name="description">'+escape(q.description)+'</textarea></label><button>'+(q.status==='withdrawn'?'Resubmit quotation':'Save changes')+'</button></form></details>':'')+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
+for(const panel of document.querySelectorAll('.job-media')){
+  const bucket=client.storage.from('job-area-media');
+  const gallery=panel.querySelector('.gallery');
+  const folder=panel.dataset.job;
+  async function loadMedia(){
+    const files=[];
+    for(let offset=0;;offset+=100){
+      const page=await run(bucket.list(folder,{limit:100,offset,sortBy:{column:'name',order:'asc'}}));
+      files.push(...page);
+      if(page.length<100)break;
+    }
+    gallery.replaceChildren();
+    for(const file of files){
+      const path=folder+'/'+file.name;
+      const row=document.createElement('article');
+      const view=document.createElement('button');
+      view.textContent='View '+file.name.slice(37);
+      view.onclick=async()=>{
+        try{
+          const link=await run(bucket.createSignedUrl(path,300));
+          const media=document.createElement(file.metadata?.mimetype?.startsWith('video/')?'video':'img');
+          media.controls=true;media.alt='Work area';media.style.maxWidth='100%';media.src=link.signedUrl;view.replaceWith(media);
+        }catch(error){msg.textContent=error.message}
+      };
+      const remove=document.createElement('button');
+      remove.textContent='Remove';
+      remove.onclick=async()=>{
+        if(!confirm('Remove this file from the job?'))return;
+        try{await run(bucket.remove([path]));await loadMedia()}catch(error){msg.textContent=error.message}
+      };
+      row.append(view,remove);gallery.append(row);
+    }
+  }
+  panel.ontoggle=()=>{if(panel.open)loadMedia().catch(error=>msg.textContent=error.message)};
+  panel.querySelector('form').onsubmit=action(async data=>{
+    const input=panel.querySelector('input');
+    const files=data.getAll('files');
+    if(files.some(file=>!file.size||file.size>52428800||!input.accept.split(',').includes(file.type)))throw Error('Choose a JPEG, PNG, WebP, MP4, WebM or MOV file up to 50 MiB.');
+    let count=0;
+    try{
+      for(const file of files){
+        const path=folder+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100);
+        await run(bucket.upload(path,file,{contentType:file.type,upsert:false}));count++;
+      }
+      msg.textContent=count+' file(s) uploaded.';
+    }catch(error){throw Error(count+' file(s) uploaded before the error: '+error.message)}
+    finally{input.value='';await loadMedia()}
+  });
+}
 document.querySelectorAll('.share-contact').forEach(form=>form.onsubmit=action(async data=>{
   await run(client.from('shared_job_contacts').upsert({job_id:form.dataset.job,share_with_traders:true,...Object.fromEntries(data)}));
   await render();msg.textContent='Customer details shared.';
