@@ -52,7 +52,24 @@ if(buyer)document.querySelector('#job').onsubmit=action(async f=>{await run(clie
 document.querySelectorAll('.quote').forEach(f=>f.onsubmit=action(async d=>{const j=jobs.find(j=>j.id===f.dataset.job);await run(client.from('quotations').insert({job_id:j.id,trader_id:user.id,amount:Number(d.get('amount')),description:d.get('description'),pricing_mode:j.pricing_mode}));await render();msg.textContent='Quotation submitted.'}));
 document.querySelectorAll('.withdraw').forEach(f=>f.onsubmit=action(async()=>{await run(client.from('quotations').update({status:'withdrawn'}).eq('id',f.dataset.id).select().single());await render()}));
 }
-out.onclick=async()=>{try{await run(client.auth.signOut());await render()}catch(e){msg.textContent=e.message}};
+function showSignedOut(message) {
+  user = null;
+  profile = null;
+  role = null;
+  authScreen();
+  msg.textContent = message;
+}
+client.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT' && !session) showSignedOut('You are signed out.');
+});
+out.onclick = async () => {
+  const {error} = await client.auth.signOut({scope:'local'});
+  if (error && error.name !== 'AuthSessionMissingError') {
+    msg.textContent = error.message;
+    return;
+  }
+  showSignedOut('You are signed out.');
+};
 render().catch(e=>{msg.textContent=e.message;app.textContent='Unable to load dashboard.'});
 </script></html>
 
