@@ -4,8 +4,9 @@
 *{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#142923;font:16px system-ui}header{background:#142923;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center}header strong{font-size:22px}main{max-width:1100px;margin:32px auto;padding:0 20px}section,article{background:white;border:1px solid #dce5df;border-radius:14px;padding:22px;margin-bottom:16px}h1,h2{margin-top:0}button{background:#196646;color:white;border:0;border-radius:8px;padding:12px 18px;cursor:pointer;font-weight:600}button:disabled{opacity:.5}input,select,textarea{display:block;width:100%;padding:12px;border:1px solid #bbc9c1;border-radius:7px;margin:6px 0 12px;font:inherit}label{font-weight:600}small{color:#52665c}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.badge{background:#e7f5ed;padding:5px 10px;border-radius:20px}#message{white-space:pre-wrap;margin:12px 0;color:#a33}footer{text-align:center;padding:20px;color:#52665c}form{max-width:650px}
 .revise-quote{display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%;min-height:48px;margin:16px 0 12px;padding:12px 18px;border-radius:8px;background:#196646;color:#fff;font-weight:700;cursor:pointer;list-style:none}.revise-quote::-webkit-details-marker{display:none}.revise-quote::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}details[open]>.revise-quote::after{transform:rotate(225deg)}.revise-quote:hover{background:#104e35}.revise-quote:focus-visible{outline:3px solid #142923;outline-offset:3px}
 .trader-media{margin:16px 0;padding:16px;background:#f4f7f5;border-left:4px solid #68776f}.trader-media.shared{background:#e7f5ed;border-left-color:#196646}.trader-media h3,.trader-media p{margin:0}.trader-media p{margin-top:6px}.trader-media .revise-quote{margin-bottom:0}
-</style>
+.map-canvas{height:360px;max-height:65vh;border-radius:10px;background:#e4ebe7;isolation:isolate}.pin-editor{margin:12px 0}.pin-editor summary{cursor:pointer;font-weight:700}.map-canvas img{max-width:none}button[hidden]{display:none}</style>
 <header><strong>ASSERTIVE / CONSTRUCTION</strong><button id="logout" hidden>Sign out</button></header><main><div id="message" role="status"></div><div id="app">Loading.</div></main><footer>UK construction marketplace &middot; GBP</footer>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 const client=createClient('https://djfntceifvodjztiktek.supabase.co', 'sb_publishable__svW6O4I9ph5pV_U7Q5jEQ__P2CcmvJ');
@@ -68,7 +69,7 @@ function demoList(page,items=demoJobs){
 async function render(){const auth=await client.auth.getSession();if(auth.error)throw auth.error;user=auth.data.session?.user;if(!user){authScreen();return}out.hidden=false;profile=await run(client.from('profiles').select('*').eq('id',user.id).maybeSingle());if(!profile){await onboard();return}role=user.app_metadata?.role==='admin'?'admin':profile.role;if(role==='admin'&&user.app_metadata?.role!=='admin')throw Error('Administrator access requires server authorisation.');
 if(role==='trader'){const p=await run(client.from('trader_profiles').select('user_id').eq('user_id',user.id).maybeSingle());if(!p)await run(client.from('trader_profiles').insert({user_id:user.id}))}
 if(role==='company'){const p=await run(client.from('company_profiles').select('user_id').eq('user_id',user.id).maybeSingle());if(!p)await run(client.from('company_profiles').insert({user_id:user.id,company_name:profile.display_name}))}
-const [jobs,quotes,categories,customers,contacts,mediaShares]=await Promise.all([run(client.from('jobs').select('*').order('created_at',{ascending:false})),run(client.from('quotations').select('*').order('created_at',{ascending:false})),run(client.from('trade_categories').select('*').order('name')),run(client.rpc('quotation_customer_details')),run(client.from('shared_job_contacts').select('*')),run(client.from('job_media_shares').select('job_id'))]);
+const [jobs,quotes,categories,customers,contacts,mediaShares,mapPoints]=await Promise.all([run(client.from('jobs').select('*').order('created_at',{ascending:false})),run(client.from('quotations').select('*').order('created_at',{ascending:false})),run(client.from('trade_categories').select('*').order('name')),run(client.rpc('quotation_customer_details')),run(client.from('shared_job_contacts').select('*')),run(client.from('job_media_shares').select('job_id')),run(client.from('shared_job_map_points').select('*'))]);
 const sharedMedia=new Set(mediaShares.map(row=>row.job_id));
 const byJob=new Map(contacts.map(c=>[c.job_id,c]));
 function traderMediaPanel(id){
@@ -80,6 +81,15 @@ function contactCard(id){
   const c=byJob.get(id);
   if(!c?.share_with_traders)return '';
   return '<section><h3>Customer contact</h3><p>'+escape(c.contact_name)+'</p><p>Phone: '+escape(c.phone)+'</p><p>Address: '+escape(c.address)+', '+escape(c.postcode)+'</p></section>';
+}
+function pinEditor(job){
+ return '<details class="pin-editor" data-id="'+escape(job.id)+'"><summary>Set or change exact job location</summary><p>Zoom in and click the work site. Sharing makes this exact point visible to every signed-in trader while the job is open.</p><div class="map-canvas"></div><p class="pin-status" role="status"></p><button type="button" class="save-pin" disabled>Share selected point</button> <button type="button" class="remove-pin" hidden>Stop sharing point</button></details>';
+}
+function makeMap(panel,centre,zoom){
+ if(!window.L)throw Error('Map could not load. Refresh to retry.');
+ const map=L.map(panel.querySelector('.map-canvas')).setView(centre,zoom);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+ return map;
 }
 function sharingForm(job){
   if(job.owner_id!==user.id)return '';
@@ -94,7 +104,7 @@ const admin=role==='admin',trader=role==='trader',buyer=role==='customer'||role=
 app.innerHTML='<h1>'+escape(role[0].toUpperCase()+role.slice(1))+' dashboard</h1><p>Welcome, '+escape(profile.display_name)+'</p><div class="grid"><section><small>Visible jobs</small><h2>'+jobs.length+'</h2></section><section><small>Quotations</small><h2>'+quotes.length+'</h2></section></div>';
 if(buyer){app.innerHTML+='<section><h2>Post a job</h2><form id="job">'+field('title','Job title','text','required maxlength="200"')+note('description','Scope of work')+field('area','Town / area','text','required')+select('category_id','Trade',categories.map(c=>[c.id,c.name]))+select('sector','Sector',[['private','Private'],['commercial','Commercial']])+select('pricing_mode','Pricing',[['fixed','Fixed price'],['hourly','Hourly']])+(role==='company'?field('budget_max','Maximum budget (�)','number','min="0" step="0.01"'):'')+field('desired_start','Desired start','date')+'<button>Publish job</button></form></section>'}
 categoriesForFinder=categories.map(c=>c.name);
-app.innerHTML+=(trader?opportunityTools():'')+'<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid" id="job-grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' &middot; '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(role!=='customer'&&j.budget_max!==null?' &middot; Up to '+money(j.budget_max):'')+'</p>'+contactCard(j.id)+sharingForm(j)+(role==='customer'&&j.owner_id===user.id?'<details class="job-media" data-job="'+escape(j.id)+'"><summary class="revise-quote">Work area photos and videos</summary><p>'+(sharedMedia.has(j.id)?'Shared with signed-in traders while this job is open.':'Private to you.')+' Up to 50 MiB per file.</p><button type="button" class="media-consent">'+(sharedMedia.has(j.id)?'Stop sharing media':'Share photos and videos with traders')+'</button><form><label>Add photos or videos<input type="file" name="files" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" multiple required></label><button>Upload files</button></form><div class="gallery"></div></details>':trader?traderMediaPanel(j.id):'')+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div>'+(trader?'<section><h2>Sample open opportunities (100)</h2><p>Fictional customer briefs for browsing.</p><div id="demo-list" class="grid">'+demoList(0)+'</div><button id="demo-prev" disabled>Previous</button> <span id="demo-page">1 of 10</span> <button id="demo-next">Next</button></section>':'')+'<h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p><strong>Customer</strong> '+escape(customerByQuote.get(q.id)?.customer_name||'Unavailable')+'</p><p><strong>Job area</strong> '+escape(customerByQuote.get(q.id)?.job_area||'Unavailable')+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+contactCard(q.job_id)+(trader?traderMediaPanel(q.job_id):'')+(trader&&['submitted','withdrawn'].includes(q.status)&&jobs.some(j=>j.id===q.job_id&&j.status==='open')?'<details><summary class="'+(q.status==='withdrawn'?'revise-quote':'')+'">'+ (q.status==='withdrawn'?'Revise and resubmit':'Edit quotation')+'</summary><form class="revision" data-id="'+escape(q.id)+'">'+field('amount','Price (£)','number','required min="0.01" step="0.01" max="999999999" value="'+escape(q.amount)+'"')+'<label>Quotation details<textarea required name="description">'+escape(q.description)+'</textarea></label><button>'+(q.status==='withdrawn'?'Resubmit quotation':'Save changes')+'</button></form></details>':'')+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
+app.innerHTML+=(trader?'<section id="trader-map"><h2>Live job map</h2><button type="button" class="gps">Use my live location</button> <button type="button" class="stop" hidden>Stop location</button><p class="gps-status" role="status"></p><p class="pin-status"></p><div class="map-canvas"></div></section>'+opportunityTools():'')+'<h2>'+(trader?'Open opportunities':admin?'All jobs':'Your jobs')+'</h2><div class="grid" id="job-grid">'+(jobs.map(j=>'<article><span class="badge">'+escape(j.status)+'</span><h3>'+escape(j.title)+'</h3><p>'+escape(j.area)+' &middot; '+escape(j.sector)+'</p><p>'+escape(j.description)+'</p><p>'+escape(j.pricing_mode)+(role!=='customer'&&j.budget_max!==null?' &middot; Up to '+money(j.budget_max):'')+'</p>'+contactCard(j.id)+sharingForm(j)+(j.owner_id===user.id?pinEditor(j):'')+(role==='customer'&&j.owner_id===user.id?'<details class="job-media" data-job="'+escape(j.id)+'"><summary class="revise-quote">Work area photos and videos</summary><p>'+(sharedMedia.has(j.id)?'Shared with signed-in traders while this job is open.':'Private to you.')+' Up to 50 MiB per file.</p><button type="button" class="media-consent">'+(sharedMedia.has(j.id)?'Stop sharing media':'Share photos and videos with traders')+'</button><form><label>Add photos or videos<input type="file" name="files" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" multiple required></label><button>Upload files</button></form><div class="gallery"></div></details>':trader?traderMediaPanel(j.id):'')+(trader&&j.status==='open'&&!quotes.some(q=>q.job_id===j.id&&q.trader_id===user.id)?'<form class="quote" data-job="'+escape(j.id)+'">'+field('amount','Quote (�)','number','required min="0.01" step="0.01"')+note('description','Quotation details')+'<button>Submit quotation</button></form>':'')+'</article>').join('')||'<p>No jobs yet.</p>')+'</div>'+(trader?'<section><h2>Sample open opportunities (100)</h2><p>Fictional customer briefs for browsing.</p><div id="demo-list" class="grid">'+demoList(0)+'</div><button id="demo-prev" disabled>Previous</button> <span id="demo-page">1 of 10</span> <button id="demo-next">Next</button></section>':'')+'<h2>'+(trader?'Your quotations':'Received quotations')+'</h2><div class="grid">'+(quotes.map(q=>'<article><h3>'+money(q.amount)+' &middot; '+escape(q.pricing_mode)+'</h3><p>'+escape(q.description)+'</p><p><strong>Customer</strong> '+escape(customerByQuote.get(q.id)?.customer_name||'Unavailable')+'</p><p><strong>Job area</strong> '+escape(customerByQuote.get(q.id)?.job_area||'Unavailable')+'</p><p>Job: '+escape(jobs.find(j=>j.id===q.job_id)?.title||q.job_id)+'</p><span class="badge">'+escape(q.status)+'</span>'+contactCard(q.job_id)+(trader?traderMediaPanel(q.job_id):'')+(trader&&['submitted','withdrawn'].includes(q.status)&&jobs.some(j=>j.id===q.job_id&&j.status==='open')?'<details><summary class="'+(q.status==='withdrawn'?'revise-quote':'')+'">'+ (q.status==='withdrawn'?'Revise and resubmit':'Edit quotation')+'</summary><form class="revision" data-id="'+escape(q.id)+'">'+field('amount','Price (£)','number','required min="0.01" step="0.01" max="999999999" value="'+escape(q.amount)+'"')+'<label>Quotation details<textarea required name="description">'+escape(q.description)+'</textarea></label><button>'+(q.status==='withdrawn'?'Resubmit quotation':'Save changes')+'</button></form></details>':'')+(trader&&q.status==='submitted'?'<form class="withdraw" data-id="'+escape(q.id)+'"><button>Withdraw</button></form>':'')+'</article>').join('')||'<p>No quotations yet.</p>')+'</div>';
 for(const panel of document.querySelectorAll('.job-media')){
   const bucket=client.storage.from('job-area-media');
   const gallery=panel.querySelector('.gallery');
@@ -171,6 +181,59 @@ document.querySelectorAll('.revision').forEach(form=>{
     msg.textContent='Quotation submitted with your changes.';
   });
 });
+for(const panel of app.querySelectorAll('.pin-editor')){
+ let map,marker,chosen;
+ const id=panel.dataset.id,existing=mapPoints.find(p=>p.job_id===id),area=jobs.find(j=>j.id===id)?.area;
+ const save=panel.querySelector('.save-pin'),remove=panel.querySelector('.remove-pin'),status=panel.querySelector('.pin-status');
+ remove.hidden=!existing;
+ panel.ontoggle=()=>{
+  if(!panel.open)return;
+  try{
+   if(map){map.invalidateSize();return}
+   map=makeMap(panel,existing?[existing.latitude,existing.longitude]:townsForDistance[area?.trim().toLowerCase()]?.slice(0,2)||[54,-2],existing?17:townsForDistance[area?.trim().toLowerCase()]?12:6);
+   if(existing)marker=L.marker([existing.latitude,existing.longitude]).addTo(map);
+   map.on('click',e=>{chosen=e.latlng;if(marker)marker.setLatLng(chosen);else marker=L.marker(chosen).addTo(map);save.disabled=false;status.textContent='Selected '+chosen.lat.toFixed(6)+', '+chosen.lng.toFixed(6)});
+  }catch(error){status.textContent=error.message}
+ };
+ save.onclick=async()=>{if(!chosen)return;save.disabled=true;try{await run(client.from('shared_job_map_points').upsert({job_id:id,latitude:chosen.lat,longitude:chosen.lng,share_with_traders:true}));remove.hidden=false;status.textContent='Exact job pin shared.'}catch(error){status.textContent=error.message;save.disabled=false}};
+ remove.onclick=async()=>{try{await run(client.from('shared_job_map_points').delete().eq('job_id',id));if(marker){marker.remove();marker=null}chosen=null;save.disabled=true;remove.hidden=true;status.textContent='Job pin removed.'}catch(error){status.textContent=error.message}};
+}
+if(trader){
+ const panel=app.querySelector('#trader-map');
+ try{
+ const map=makeMap(panel,[54,-2],6),pins=L.layerGroup().addTo(map);
+ let locationWatch=null,me=null,accuracy=null,position=null,first=true;
+ const gps=panel.querySelector('.gps'),stop=panel.querySelector('.stop'),status=panel.querySelector('.gps-status');
+ function paint(points){
+  pins.clearLayers();
+  for(const p of points){
+   const xy=[p.latitude,p.longitude],label=document.createElement('span');
+   label.textContent=(p.jobs?.title||jobs.find(j=>j.id===p.job_id)?.title||'Open job')+(position?' · '+milesBetween(position,xy).toFixed(1)+' miles away':'');
+   L.marker(xy).addTo(pins).bindPopup(label);
+  }
+  panel.querySelector('.pin-status').textContent=points.length?points.length+' shared job pin(s). Select a pin for details.':'No exact job locations shared yet.';
+ }
+ let points=mapPoints;paint(points);
+ if(points.length)map.fitBounds(points.map(p=>[p.latitude,p.longitude]),{padding:[30,30],maxZoom:15});
+ function endTracking(){
+  if(locationWatch!==null)navigator.geolocation.clearWatch(locationWatch);
+  locationWatch=null;position=null;first=true;me?.remove();accuracy?.remove();me=null;accuracy=null;gps.hidden=false;stop.hidden=true;paint(points);
+ }
+ stop.onclick=()=>{endTracking();status.textContent='Live location stopped.'};
+ gps.onclick=()=>{
+  if(!navigator.geolocation){status.textContent='Location is unavailable in this browser.';return}
+  gps.hidden=true;stop.hidden=false;status.textContent='Waiting for device location…';
+  locationWatch=navigator.geolocation.watchPosition(({coords})=>{
+   position=[coords.latitude,coords.longitude];if(me)me.setLatLng(position);else me=L.circleMarker(position,{radius:8,color:'#124cb3',fillOpacity:1}).addTo(map).bindTooltip('Your live location');
+   if(accuracy)accuracy.setLatLng(position).setRadius(coords.accuracy);else accuracy=L.circle(position,{radius:coords.accuracy,weight:1}).addTo(map);
+   if(first){map.fitBounds([position,...points.map(p=>[p.latitude,p.longitude])],{padding:[25,25],maxZoom:15});first=false}
+   status.textContent='Your location · accuracy about '+Math.round(coords.accuracy)+' m';paint(points);
+  },error=>{endTracking();status.textContent=error.code===1?'Location permission denied. You can still browse the job pins.':'Device location unavailable. Try again.'},{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+ };
+ const refresh=setInterval(async()=>{try{const latest=await run(client.from('shared_job_map_points').select('*,jobs(title)'));if(panel.isConnected){points=latest;paint(points)}}catch{panel.querySelector('.pin-status').textContent='Pin refresh failed. Showing last loaded locations.'}},30000);
+ const cleanup=new MutationObserver(()=>{if(!panel.isConnected){clearInterval(refresh);endTracking();map.remove();cleanup.disconnect()}});cleanup.observe(app,{childList:true});
+ }catch(error){panel.querySelector('.gps-status').textContent=error.message}
+}
 if(trader){
   const finder=document.querySelector('#finder'),grid=document.querySelector('#job-grid');
   const control=name=>finder.querySelector('[name="'+name+'"]');
