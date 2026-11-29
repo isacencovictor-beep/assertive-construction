@@ -234,7 +234,23 @@ if(trader){
     if(!centre){unmapped++;continue}
     approximate++;
     const xy=centre.slice(0,2),label=document.createElement('span');
-    label.textContent=job.title+' · Open opportunity · '+job.area+' (approximate area)'+(position?' · approx. '+milesBetween(position,xy).toFixed(1)+' miles away':'');
+    const heading=document.createElement('strong');
+    heading.textContent=job.title;
+    label.append(heading);
+    const details=[
+      ['Area',job.area+' (approximate location)'],
+      ['Trade',categories.find(category=>category.id===job.category_id)?.name],
+      ['Work required',job.description],
+      ['Pricing',job.pricing_mode==='fixed'?'Fixed price':job.pricing_mode==='hourly'?'Hourly':null],
+      ['Start date',job.desired_start||'Not specified'],
+      ['Distance',position?milesBetween(position,xy).toFixed(1)+' miles (approx.)':null]
+    ];
+    for(const [name,value] of details){
+      if(!value)continue;
+      const row=document.createElement('div');
+      row.textContent=name+': '+value;
+      label.append(row);
+    }
     L.circleMarker(xy,{color:'#095239',fillColor:'#21a572',fillOpacity:0.92,weight:3,radius:10}).addTo(pins).bindTooltip(job.title+' (approximate area)').bindPopup(label);
   }
   for(const p of points){
@@ -263,7 +279,7 @@ if(trader){
    status.textContent='Your location · accuracy about '+Math.round(coords.accuracy)+' m';paint(points);
   },error=>{endTracking();status.textContent=error.code===1?'Location permission denied. You can still browse the job pins.':'Device location unavailable. Try again.'},{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
  };
- const refresh=setInterval(async()=>{try{const [latest,current]=await Promise.all([run(client.from('shared_job_map_points').select('*,jobs(title)')),run(client.from('jobs').select('id,title,area,status').eq('status','open'))]);if(panel.isConnected){points=latest;openMapJobs=current;paint(points)}}catch{panel.querySelector('.pin-status').textContent='Pin refresh failed. Showing last loaded locations.'}},30000);
+ const refresh=setInterval(async()=>{try{const [latest,current]=await Promise.all([run(client.from('shared_job_map_points').select('*,jobs(title)')),run(client.from('jobs').select('id,title,area,status,category_id,description,pricing_mode,desired_start').eq('status','open'))]);if(panel.isConnected){points=latest;openMapJobs=current;paint(points)}}catch{panel.querySelector('.pin-status').textContent='Pin refresh failed. Showing last loaded locations.'}},30000);
  const cleanup=new MutationObserver(()=>{if(!panel.isConnected){clearInterval(refresh);app.removeEventListener('resolved-job-area',resolvedArea);endTracking();map.remove();cleanup.disconnect()}});cleanup.observe(app,{childList:true});
  }catch(error){panel.querySelector('.gps-status').textContent=error.message}
 }
