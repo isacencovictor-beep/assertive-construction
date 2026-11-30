@@ -102,6 +102,7 @@ function demoList(page,items=demoJobs){
 }
 function dashboardMenu(trader){
  const items=trader?[['trader-profile','My profile'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
+ if(trader||role==='customer')items.push(['hire-services','Hire and site services']);
  return '<details class="dashboard-menu"><summary class="revise-quote">Menu</summary><nav aria-label="Dashboard">'+items.map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')+'</nav></details>';
 }
 async function render(){disposeCalls();const auth=await client.auth.getSession();if(auth.error)throw auth.error;user=auth.data.session?.user;if(!user){authScreen();return}out.hidden=false;profile=await run(client.from('profiles').select('*').eq('id',user.id).maybeSingle());if(!profile){await onboard();return}role=user.app_metadata?.role==='admin'?'admin':profile.role;if(role==='admin'&&user.app_metadata?.role!=='admin')throw Error('Administrator access requires server authorisation.');
@@ -586,6 +587,40 @@ if(trader){
       feedback.textContent='Profile saved.';
     }catch(error){feedback.textContent=error.message}finally{save.disabled=false}
   };
+}
+if(trader||role==='customer'){
+ const panel=document.createElement('section');panel.id='hire-services';
+ const options=['Skip hire','Plant hire','Tool hire','Access equipment hire','Materials delivery','Waste collection'];
+ panel.innerHTML='<h2>Hire and site services</h2><form>'+select('service','Service needed',options.map(x=>[x,x]))+field('area','Town or area','text','required maxlength="120"')+field('needed','Date needed','date','required')+note('details','Requirements (size, quantity, hire duration and access)')+'<button>Request prices</button></form><p role="status"></p><div class="requests"></div>';
+ app.append(panel);
+ const form=panel.querySelector('form'),status=panel.querySelector('[role=status]'),list=panel.querySelector('.requests');
+ const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/London'});form.elements.needed.min=today;
+ async function refreshServices(){
+   const [requests,offers]=await Promise.all([run(client.from('site_service_requests').select('*').order('created_at',{ascending:false})),run(client.from('site_service_offers').select('*'))]);
+   list.replaceChildren();
+   for(const request of requests){
+     const own=request.owner_id===user.id;
+     if(!own&&request.needed<today)continue;
+     const card=document.createElement('article');
+     card.innerHTML='<small>'+ (own?'Your request':'Service request')+'</small><h3>'+escape(request.service)+'</h3><p>'+escape(request.area)+' · '+escape(request.needed)+'</p><p>'+escape(request.details)+'</p>';
+     const prices=offers.filter(o=>o.request_id===request.id);
+     for(const offer of prices){const line=document.createElement('p');line.textContent=money(offer.price_gbp)+' · '+offer.terms;card.append(line)}
+     if(own&&!prices.length)card.insertAdjacentHTML('beforeend','<p>Awaiting prices.</p>');
+     if(trader&&!own&&!prices.some(o=>o.provider===user.id)){
+       const offerForm=document.createElement('form');
+       offerForm.innerHTML=field('price','Total hire price (£)','number','required min="0.01" step="0.01"')+note('terms','Supplier name, availability and what the price includes')+'<button>Send price</button>';
+       offerForm.onsubmit=action(async d=>{
+         await run(client.from('site_service_offers').insert({request_id:request.id,provider:user.id,price_gbp:Number(d.get('price')),terms:d.get('terms')}));
+         status.textContent='Price sent.';await refreshServices();
+       });card.append(offerForm);
+     }
+     list.append(card);
+   }
+ }
+ form.onsubmit=action(async d=>{
+   await run(client.from('site_service_requests').insert({owner_id:user.id,...Object.fromEntries(d)}));form.reset();status.textContent='Service request posted.';await refreshServices();
+ });
+ refreshServices().catch(error=>status.textContent=error.message);
 }
 if(trader||buyer)disposeCalls=mountCalls(client,app,user,quotes);
 if(role==='customer')attachSkillSuggestions(document.querySelector('#job').elements.required_skill,categories);
