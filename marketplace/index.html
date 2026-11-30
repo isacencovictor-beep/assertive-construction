@@ -506,6 +506,30 @@ if(trader){
     wrapper.append(input);form.append(wrapper);
   }
   const save=document.createElement('button');save.textContent='Save profile';form.append(save);
+  const skills=document.createElement('section');
+  skills.innerHTML='<h3>My skills</h3><form><label>Skill name<input name="skill" required maxlength="120" placeholder="e.g. Kitchen fitting"></label><button>Add skill</button></form><p role="status"></p><ul></ul>';
+  section.append(skills);
+  const skillForm=skills.querySelector('form'),skillStatus=skills.querySelector('p'),list=skills.querySelector('ul');
+  function showSkill(item){
+    const row=document.createElement('li'),remove=document.createElement('button');
+    row.append(document.createTextNode(item.skill+' '));remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+item.skill);
+    remove.onclick=async()=>{
+      remove.disabled=true;
+      try{await run(client.from('trader_custom_skills').delete().eq('user_id',user.id).eq('id',item.id).select('id').single());row.remove();skillStatus.textContent='Skill removed.'}
+      catch(error){remove.disabled=false;skillStatus.textContent=error.message}
+    };
+    row.append(remove);list.append(row);
+  }
+  skillForm.onsubmit=async event=>{
+    event.preventDefault();const input=skillForm.elements.skill,name=input.value.trim();if(!name)return;
+    const button=skillForm.querySelector('button');button.disabled=true;
+    try{
+      const {data,error}=await client.from('trader_custom_skills').insert({user_id:user.id,skill:name}).select('id,skill').single();
+      if(error)throw Error(error.code==='23505'?'That skill is already on your profile.':error.message);
+      showSkill(data);input.value='';input.focus();skillStatus.textContent='Skill added.';
+    }catch(error){skillStatus.textContent=error.message}finally{button.disabled=false}
+  };
+  skills.hidden=true;
   form.hidden=true;
   let loaded=false,loading=false;
   async function loadProfile(){
@@ -514,7 +538,12 @@ if(trader){
     try{
       const record=await run(client.from('trader_profiles').select(fields.map(([key])=>key).join(',')).eq('user_id',user.id).single());
       for(const [name] of fields)form.elements[name].value=record[name]??(name==='business_email'?user.email||'':'');
-      loaded=true;form.hidden=false;feedback.textContent='';
+      list.replaceChildren();
+      for(let offset=0;;offset+=200){
+        const batch=await run(client.from('trader_custom_skills').select('id,skill').eq('user_id',user.id).order('id').range(offset,offset+199));
+        batch.forEach(showSkill);if(batch.length<200)break;
+      }
+      skills.hidden=false;loaded=true;form.hidden=false;feedback.textContent='';
     }catch(error){feedback.textContent=error.message}finally{loading=false}
   }
   section.ontoggle=loadProfile;
