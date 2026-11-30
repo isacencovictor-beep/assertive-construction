@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
+import {mountHistory} from './finished-work.js';
 import {mountCalls} from './quotation-calls.js';
 let disposeCalls=()=>{};
 const client=createClient('https://djfntceifvodjztiktek.supabase.co', 'sb_publishable__svW6O4I9ph5pV_U7Q5jEQ__P2CcmvJ');
@@ -686,6 +687,7 @@ if(trader||role==='customer'){
  });
  refreshServices().catch(error=>status.textContent=error.message);
 }
+if(trader||buyer)mountHistory({app,client,run,action,escape,user,trader,buyer,quotes,jobs,render});
 if(trader||buyer)disposeCalls=mountCalls(client,app,user,quotes);
 if(role==='customer'){const skill=document.querySelector('#job').elements.required_skill;attachSkillSuggestions(skill,categories);mountPriceGuide(skill)}
 if(buyer)document.querySelector('#job').onsubmit=action(async f=>{await run(client.from('jobs').insert({owner_id:user.id,title:f.get('title'),description:f.get('description'),area:f.get('area'),category_id:Number(f.get('category_id')),...(role==='customer'?{required_skill:String(f.get('required_skill')).trim()}:{}),...(role==='company'?{sector:f.get('sector'),pricing_mode:f.get('pricing_mode')}:{sector:'private',pricing_mode:'fixed'}),...(role==='company'&&f.get('budget_max')?{budget_max:Number(f.get('budget_max'))}:{}),desired_start:f.get('desired_start')||null,status:'open'}));await render();msg.textContent='Job published.'});
