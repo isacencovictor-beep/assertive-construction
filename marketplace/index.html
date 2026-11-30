@@ -11,6 +11,7 @@
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {mountUrgent} from './urgent-plumbing.js?v=trade-choice';
+import {mountCertificates} from './trader-certificates.js';
 import {mountProjects} from './trader-projects.js';
 import {mountAgency} from './agency-hire.js?v=project-stages';
 import {mountCalendar} from './trader-calendar.js?v=notes';
@@ -148,7 +149,7 @@ function customerPostingGuide(){
  <h3>Example scope of work</h3><p>“Our ground-floor living room is about 18 m² and currently has carpet. Please quote to lift and dispose of the carpet, fit underlay and click laminate, and trim one door if needed. We will supply the laminate and underlay. There is parking on the drive. We can be flexible on the start date.”</p></details>`;
 }
 function dashboardMenu(trader){
- const items=trader?[['calendar','My calendar'],['trader-profile','My profile'],['finished-work','My job history'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['finished-work','Trader job history'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
+ const items=trader?[['calendar','My calendar'],['trader-profile','My profile'],['trader-certificates','My certificates'],['finished-work','My job history'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['finished-work','Trader job history'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
  if(trader)items.unshift(['trader-projects','My projects']);
  if(trader||role==='company')items.push(['agency-hire','Hire subcontractors']);
  if(trader||role==='customer')items.push(['hire-services','Hire and site services']);
@@ -724,6 +725,7 @@ if(trader||buyer){
  app.append(back);
 }
 if(trader||role==='company')mountAgency(app,client,trader,run);
+if(trader)mountCertificates(app,client,user);
 if(trader)mountProjects(app,client,run,user,categories);
 if(trader)mountCalendar(app,client,user,run);
 if(trader||buyer)mountHistory({app,client,run,action,escape,user,trader,buyer,quotes,jobs,render});
