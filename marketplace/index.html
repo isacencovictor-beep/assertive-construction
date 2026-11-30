@@ -72,7 +72,7 @@ function demoList(page,items=demoJobs){
   return items.slice(page*10,page*10+10).map(job=>'<article><small>Demo · '+escape(job.category)+'</small><h3>'+escape(job.title)+'</h3><p>'+escape(job.customer)+' · '+escape(job.area)+' · '+escape(job.district||'')+'</p><p>'+escape(job.date||'')+(job.distance!=null?' · approx. '+job.distance.toFixed(1)+' mi':'')+'</p><p>'+job.quantity+' '+escape(job.unit)+'. '+escape(job.scope)+'</p></article>').join('');
 }
 function dashboardMenu(trader){
- const items=trader?[['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
+ const items=trader?[['trader-profile','My profile'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
  return '<details class="dashboard-menu"><summary class="revise-quote">Menu</summary><nav aria-label="Dashboard">'+items.map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')+'</nav></details>';
 }
 async function render(){disposeCalls();const auth=await client.auth.getSession();if(auth.error)throw auth.error;user=auth.data.session?.user;if(!user){authScreen();return}out.hidden=false;profile=await run(client.from('profiles').select('*').eq('id',user.id).maybeSingle());if(!profile){await onboard();return}role=user.app_metadata?.role==='admin'?'admin':profile.role;if(role==='admin'&&user.app_metadata?.role!=='admin')throw Error('Administrator access requires server authorisation.');
@@ -483,6 +483,51 @@ if(buyer){
   });
 }
 if(admin){const users=await run(client.from('profiles').select('display_name,role,created_at'));app.innerHTML+='<section><h2>Registered users ('+users.length+')</h2>'+users.map(u=>'<p>'+escape(u.display_name)+' &middot; '+escape(u.role)+'</p>').join('')+'</section>'}
+if(trader){
+  const section=document.createElement('details');
+  section.id='trader-profile';
+  section.innerHTML='<summary class="revise-quote">My trader profile</summary><section><form><h3>Personal and business details</h3></form><p role="status"></p></section>';
+  app.querySelector('#trader-map').before(section);
+  const form=section.querySelector('form'),feedback=section.querySelector('[role=status]');
+  const fields=[
+    ['first_name','First name'],['surname','Surname'],['business_name','Company or trading name'],
+    ['registration_number','Company registration number (if registered)'],['vat_number','VAT number (if registered)'],
+    ['business_address','Business address, including postcode'],['contact_number','Contact number','tel'],
+    ['business_email','Business contact email','email'],['main_trade','Main trade'],
+    ['coverage_postcode','Base postcode'],['coverage_miles','Service radius (miles)','number'],
+    ['hourly_rate','Typical hourly rate (£)','number'],['minimum_job_value','Minimum job value (£)','number'],['bio','Services and experience']
+  ];
+  for(const [name,label,type] of fields){
+    const wrapper=document.createElement('label');wrapper.textContent=label;
+    const input=document.createElement(['business_address','bio'].includes(name)?'textarea':'input');
+    if(input.tagName==='INPUT')input.type=type||'text';
+    input.name=name;input.maxLength=name==='business_address'?500:name==='bio'?4000:200;
+    if(type==='number'){input.min=name==='coverage_miles'?'1':'0';input.step=name==='coverage_miles'?'1':'0.01';if(name==='coverage_miles')input.max='500'}
+    wrapper.append(input);form.append(wrapper);
+  }
+  const save=document.createElement('button');save.textContent='Save profile';form.append(save);
+  form.hidden=true;
+  let loaded=false,loading=false;
+  async function loadProfile(){
+    if(!section.open||loaded||loading)return;
+    loading=true;feedback.textContent='Loading profile…';
+    try{
+      const record=await run(client.from('trader_profiles').select(fields.map(([key])=>key).join(',')).eq('user_id',user.id).single());
+      for(const [name] of fields)form.elements[name].value=record[name]??(name==='business_email'?user.email||'':'');
+      loaded=true;form.hidden=false;feedback.textContent='';
+    }catch(error){feedback.textContent=error.message}finally{loading=false}
+  }
+  section.ontoggle=loadProfile;
+  app.querySelector('a[href="#trader-profile"]').onclick=()=>{section.open=true;loadProfile()};
+  form.onsubmit=async event=>{
+    event.preventDefault();save.disabled=true;feedback.textContent='Saving…';
+    try{
+      const values=Object.fromEntries(fields.map(([key,,type])=>{const v=form.elements[key].value.trim();return [key,v===''?null:type==='number'?Number(v):v]}));
+      await run(client.from('trader_profiles').update(values).eq('user_id',user.id).select('user_id').single());
+      feedback.textContent='Profile saved.';
+    }catch(error){feedback.textContent=error.message}finally{save.disabled=false}
+  };
+}
 if(trader||buyer)disposeCalls=mountCalls(client,app,user,quotes);
 if(buyer)document.querySelector('#job').onsubmit=action(async f=>{await run(client.from('jobs').insert({owner_id:user.id,title:f.get('title'),description:f.get('description'),area:f.get('area'),category_id:Number(f.get('category_id')),sector:f.get('sector'),pricing_mode:f.get('pricing_mode'),...(role==='company'&&f.get('budget_max')?{budget_max:Number(f.get('budget_max'))}:{}),desired_start:f.get('desired_start')||null,status:'open'}));await render();msg.textContent='Job published.'});
 document.querySelectorAll('.quote').forEach(f=>f.onsubmit=action(async d=>{const j=jobs.find(j=>j.id===f.dataset.job);await run(client.from('quotations').insert({job_id:j.id,trader_id:user.id,amount:Number(d.get('amount')),description:d.get('description'),pricing_mode:j.pricing_mode}));await render();msg.textContent='Quotation submitted.'}));
