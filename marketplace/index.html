@@ -309,6 +309,24 @@ if(trader){
    };
    label.append(link);
  }
+ function addDirections(label,xy,approximate){
+  const route=new URL('https://www.google.com/maps/dir/');
+  route.search=new URLSearchParams({api:'1',destination:xy.join(','),travelmode:'driving'});
+  const link=document.createElement('a');
+  link.textContent='Get directions in Google Maps';
+  link.href=route.href;
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  link.style.cssText='display:block;padding:12px;margin:10px 0;background:#196646;color:white;text-align:center;font-weight:700;border-radius:8px';
+  const note=document.createElement('div');
+  note.textContent=approximate?'Destination is the approximate job area.':'Destination is the shared job location.';
+  const waze=document.createElement('a');
+  waze.textContent='Directions in Waze';
+  waze.href='https://www.waze.com/ul?navigate=yes&ll='+encodeURIComponent(xy.join(','));
+  waze.target='_blank';
+  waze.rel='noopener noreferrer';
+  label.append(note,link,waze);
+ }
  function paint(points){
   pins.clearLayers();
   const exactIds=new Set(points.map(p=>p.job_id));
@@ -338,29 +356,14 @@ if(trader){
       label.append(row);
     }
     addOpportunityLink(label,job.id);
-    const note=document.createElement('p');
-    note.textContent='Driving directions to the approximate job area (town centre).';
-    label.append(note);
-    const destination=encodeURIComponent(xy.join(','));
-    for(const [name,url] of [
-      ['Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+destination],
-      ['Waze','https://www.waze.com/ul?navigate=yes&ll='+destination]
-    ]){
-      const link=document.createElement('a');
-      link.textContent='Directions in '+name;
-      link.href=url;
-      link.target='_blank';
-      link.rel='noopener noreferrer';
-      link.style.display='block';
-      link.style.padding='6px 0';
-      label.append(link);
-    }
+    addDirections(label,xy,true);
     L.circleMarker(xy,{color:'#095239',fillColor:'#21a572',fillOpacity:0.92,weight:3,radius:10}).addTo(pins).bindTooltip(job.title+' (approximate area)').bindPopup(label);
   }
   for(const p of points){
    const xy=[p.latitude,p.longitude],label=document.createElement('span');
    label.textContent=(p.jobs?.title||jobs.find(j=>j.id===p.job_id)?.title||'Open job')+(position?' · '+milesBetween(position,xy).toFixed(1)+' miles away':'');
    addOpportunityLink(label,p.job_id);
+   addDirections(label,xy,false);
    L.marker(xy).addTo(pins).bindPopup(label);
   }
   panel.querySelector('.pin-status').textContent=points.length+' exact · '+approximate+' approximate open opportunities'+(unmapped?' · '+unmapped+' awaiting a mappable area':'');
