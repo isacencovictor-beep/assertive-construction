@@ -1,0 +1,1 @@
+alter table public.trader_calendar_entries add column notes text not null default '', add column day_note boolean not null default false;
