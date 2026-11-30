@@ -5,6 +5,7 @@
 .revise-quote{display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%;min-height:48px;margin:16px 0 12px;padding:12px 18px;border-radius:8px;background:#196646;color:#fff;font-weight:700;cursor:pointer;list-style:none}.revise-quote::-webkit-details-marker{display:none}.revise-quote::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}details[open]>.revise-quote::after{transform:rotate(225deg)}.revise-quote:hover{background:#104e35}.revise-quote:focus-visible{outline:3px solid #142923;outline-offset:3px}
 .trader-media{margin:16px 0;padding:16px;background:#f4f7f5;border-left:4px solid #68776f}.trader-media.shared{background:#e7f5ed;border-left-color:#196646}.trader-media h3,.trader-media p{margin:0}.trader-media p{margin-top:6px}.trader-media .revise-quote{margin-bottom:0}
 .map-canvas{height:360px;max-height:65vh;border-radius:10px;background:#e4ebe7;isolation:isolate}.pin-editor{margin:12px 0}.pin-editor summary{cursor:pointer;font-weight:700}.map-canvas img{max-width:none}button[hidden]{display:none}.dashboard-menu{max-width:38rem;margin-bottom:1rem}.dashboard-menu nav{display:grid;background:#fff;padding:8px;border-radius:8px}.dashboard-menu a{padding:10px;color:#155c42}.call-panel{position:fixed;bottom:12px;right:12px;z-index:1100;max-width:min(430px,94vw);padding:12px;background:white;border:2px solid #196646;border-radius:12px}.call-panel video{max-width:65%;max-height:30vh}.call-panel video[muted]{max-width:30%}.skill-choices:not([hidden]){display:grid;margin:-8px 0 14px;border:1px solid #a8bfb3;border-radius:8px;background:white;overflow:hidden}.skill-choices [role=option]{padding:9px 12px;cursor:pointer}.skill-choices [role=option]:hover,.skill-choices [aria-selected=true]{background:#e4f3ea}#finished-work{border-top:4px solid #196646;scroll-margin-top:1rem}#finished-work .finished-jobs{max-height:28rem;overflow:auto}#finished-work article{margin:8px 0;padding:14px}#finished-work article p{margin:6px 0}.trade-filter{margin:12px 0;border:1px solid #bbc9c1;border-radius:8px}.trade-filter div{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0}.trade-filter label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.trade-filter input{width:auto;margin:0}.calendar-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;max-width:38rem;margin:1rem 0;text-align:center}.calendar-grid button{background:#e7f5ed;color:#142923;padding:10px 1px}.calendar-grid button[aria-pressed=true]{background:#196646;color:white}.agenda button{margin-right:6px}.customer-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}.customer-shortcuts a,.job-quote-links a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;background:#e6f3eb;color:#14543d;border-radius:8px;font-weight:650}.customer-shortcuts a:first-child{background:#196646;color:white}.customer-view .dashboard-totals{display:none}.customer-view #job-grid>article{min-width:0;border-top:4px solid #196646;overflow-wrap:anywhere}.customer-view #job-grid h3{font-size:1.35rem;margin:14px 0 6px}.job-quote-links{display:grid;gap:6px;padding:12px;background:#f3f7f5;border-radius:8px}.customer-view :target{scroll-margin-top:12px}.customer-view article:target{outline:3px solid #196646}@media(max-width:600px){.customer-view .grid{grid-template-columns:minmax(0,1fr)}.customer-view article,.customer-view section{padding:16px}.customer-view input,.customer-view select,.customer-view textarea{min-width:0;max-width:100%}}</style>
+<link rel="stylesheet" href="./marketplace-layout.css?v=1">
 <header><strong>ASSERTIVE / CONSTRUCTION</strong><button id="logout" hidden>Sign out</button></header><main><div id="message" role="status"></div><div id="app">Loading.</div></main><footer>UK construction marketplace &middot; GBP</footer>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module">
@@ -147,7 +148,7 @@ function customerPostingGuide(){
 function dashboardMenu(trader){
  const items=trader?[['calendar','My calendar'],['trader-profile','My profile'],['finished-work','My job history'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['finished-work','Trader job history'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
  if(trader||role==='customer')items.push(['hire-services','Hire and site services']);
- return '<details class="dashboard-menu"><summary class="revise-quote">Menu</summary><nav aria-label="Dashboard">'+items.map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')+'</nav></details>';
+ return '<details id="dashboard-menu" class="dashboard-menu"><summary class="revise-quote">Dashboard menu</summary><nav aria-label="Dashboard">'+items.map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')+'</nav></details>';
 }
 async function render(){disposeCalls();const auth=await client.auth.getSession();if(auth.error)throw auth.error;user=auth.data.session?.user;if(!user){authScreen();return}out.hidden=false;profile=await run(client.from('profiles').select('*').eq('id',user.id).maybeSingle());if(!profile){await onboard();return}role=user.app_metadata?.role==='admin'?'admin':profile.role;if(role==='admin'&&user.app_metadata?.role!=='admin')throw Error('Administrator access requires server authorisation.');
 if(role==='trader'){const p=await run(client.from('trader_profiles').select('user_id').eq('user_id',user.id).maybeSingle());if(!p)await run(client.from('trader_profiles').insert({user_id:user.id}))}
@@ -653,7 +654,7 @@ if(trader){
 if(trader||role==='customer'){
  const panel=document.createElement('section');panel.id='hire-services';
  const options=['Skip hire','Plant hire','Tool hire','Access equipment hire','Materials delivery','Waste collection'];
- panel.innerHTML='<h2>Hire and site services</h2><form>'+(role==='customer'?select('project_id','Project',[['','General request'],...jobs.filter(j=>j.owner_id===user.id).map(j=>[j.id,j.title+' · '+j.area+' · '+j.id.slice(0,8)])]):'')+select('service','Service needed',options.map(x=>[x,x]))+field('area','Town or area','text','required maxlength="120"')+field('needed','Date needed','date','required')+note('details','Requirements (size, quantity, hire duration and access)')+'<button>Request prices</button></form><p role="status"></p><div class="requests"></div>';
+ panel.innerHTML='<h2>Hire and site services</h2><details class="hire-composer"><summary>Request hire or materials</summary><form>'+(role==='customer'?select('project_id','Project',[['','General request'],...jobs.filter(j=>j.owner_id===user.id).map(j=>[j.id,j.title+' · '+j.area+' · '+j.id.slice(0,8)])]):'')+select('service','Service needed',options.map(x=>[x,x]))+field('area','Town or area','text','required maxlength="120"')+field('needed','Date needed','date','required')+note('details','Requirements (size, quantity, hire duration and access)')+'<button>Request prices</button></form></details><p role="status"></p><div class="requests"></div>';
  app.append(panel);
  const form=panel.querySelector('form'),status=panel.querySelector('[role=status]'),list=panel.querySelector('.requests');
  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/London'});form.elements.needed.min=today;
@@ -666,7 +667,7 @@ if(trader||role==='customer'){
  }
  if(form.elements.project_id)form.elements.project_id.onchange=e=>selectProject(e.target.value);
  app.querySelectorAll('.job-hire').forEach(button=>button.onclick=()=>{
-   selectProject(button.dataset.job);panel.scrollIntoView();form.elements.service.focus();
+   panel.querySelector('.hire-composer').open=true;selectProject(button.dataset.job);panel.scrollIntoView();form.elements.service.focus();
  });
  async function refreshServices(){
    const [requests,offers]=await Promise.all([run(client.from('site_service_requests').select('*').order('created_at',{ascending:false})),run(client.from('site_service_offers').select('*'))]);
@@ -711,6 +712,13 @@ if(trader||role==='customer'){
  refreshServices().catch(error=>status.textContent=error.message);
 }
 if(trader||role==='customer')mountUrgent(app,client,user,trader,run,categories);
+if(trader||buyer){
+ const menu=app.querySelector('.dashboard-menu');
+ menu.querySelector('nav').onclick=e=>{if(e.target.closest('a'))menu.open=false};
+ const back=document.createElement('a');back.href='#dashboard-menu';back.className='dashboard-return';back.textContent='↑ Menu';
+ back.onclick=()=>{menu.open=true;menu.querySelector('summary').focus()};
+ app.append(back);
+}
 if(trader)mountCalendar(app,client,user,run);
 if(trader||buyer)mountHistory({app,client,run,action,escape,user,trader,buyer,quotes,jobs,render});
 if(trader||buyer)disposeCalls=mountCalls(client,app,user,quotes);
