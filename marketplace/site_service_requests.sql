@@ -1,0 +1,10 @@
+create table public.site_service_requests(id uuid primary key default gen_random_uuid(),owner_id uuid not null references public.profiles(id),service text not null check(service in ('Skip hire','Plant hire','Tool hire','Access equipment hire','Materials delivery','Waste collection')),area text not null check(length(trim(area)) between 1 and 120),details text not null check(length(trim(details)) between 1 and 2000),needed date not null,created_at timestamptz not null default now());
+create table public.site_service_offers(id uuid primary key default gen_random_uuid(),request_id uuid not null references public.site_service_requests(id),provider uuid not null references public.profiles(id),price_gbp numeric(12,2) not null check(price_gbp>0),terms text not null check(length(trim(terms)) between 1 and 2000),unique(request_id,provider));
+alter table public.site_service_requests enable row level security;
+alter table public.site_service_offers enable row level security;
+revoke all on public.site_service_requests,public.site_service_offers from public,anon,authenticated;
+grant select,insert on public.site_service_requests,public.site_service_offers to authenticated;
+create policy requests_read on public.site_service_requests for select to authenticated using(owner_id=auth.uid() or exists(select from public.profiles where id=auth.uid() and role='trader'));
+create policy requests_post on public.site_service_requests for insert to authenticated with check(owner_id=auth.uid() and exists(select from public.profiles where id=auth.uid() and role in ('customer','trader')) and needed>=current_date);
+create policy offers_read on public.site_service_offers for select to authenticated using(provider=auth.uid() or exists(select from public.site_service_requests r where r.id=request_id and r.owner_id=auth.uid()));
+create policy offers_post on public.site_service_offers for insert to authenticated with check(provider=auth.uid() and exists(select from public.profiles where id=auth.uid() and role='trader') and exists(select from public.site_service_requests r where r.id=request_id and r.owner_id<>auth.uid() and r.needed>=current_date));
