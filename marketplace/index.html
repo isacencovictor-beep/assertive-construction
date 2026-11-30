@@ -11,6 +11,7 @@
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {mountUrgent} from './urgent-plumbing.js?v=trade-choice';
+import {mountAgency} from './agency-hire.js';
 import {mountCalendar} from './trader-calendar.js?v=notes';
 import {mountHistory} from './finished-work.js?v=history-section';
 import {mountCalls} from './quotation-calls.js';
@@ -29,7 +30,7 @@ const action=fn=>async e=>{e.preventDefault();const b=e.submitter||e.currentTarg
 const field=(name,label,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
 const select=(n,label,options)=>'<label>'+label+'<select name="'+n+'">'+options.map(([v,t])=>'<option value="'+escape(v)+'">'+escape(t)+'</option>').join('')+'</select></label>';
 const note=(n,label)=>'<label>'+label+'<textarea name="'+n+'" required></textarea></label>';
-const roles=[['customer','Customer'],['trader','Trader'],['company','Company']];
+const roles=[['customer','Customer'],['trader','Trader'],['company','Company / hire agency']];
 let user,profile,role;
 function authScreen(){disposeCalls();out.hidden=true;app.innerHTML='<h1>Find the right people for every project.</h1><div class="grid"><section><h2>Sign in</h2><form id="login">'+field('email','Email','email','required')+field('password','Password','password','required')+'<button>Sign in</button></form></section><section><h2>Create account</h2><form id="register">'+field('name','Full name','text','required maxlength="120"')+select('role','Account type',roles)+field('email','Email','email','required')+field('password','Password','password','required minlength="8"')+'<button>Register</button></form></section></div>';
 document.querySelector('#login').onsubmit=action(async f=>{await run(client.auth.signInWithPassword({email:f.get('email'),password:f.get('password')}));await render()});
@@ -147,6 +148,7 @@ function customerPostingGuide(){
 }
 function dashboardMenu(trader){
  const items=trader?[['calendar','My calendar'],['trader-profile','My profile'],['finished-work','My job history'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['finished-work','Trader job history'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
+ if(trader||role==='company')items.push(['agency-hire',trader?'Agency availability':'Hire subcontractors']);
  if(trader||role==='customer')items.push(['hire-services','Hire and site services']);
  return '<details id="dashboard-menu" class="dashboard-menu"><summary class="revise-quote">Dashboard menu</summary><nav aria-label="Dashboard">'+items.map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')+'</nav></details>';
 }
@@ -719,6 +721,7 @@ if(trader||buyer){
  back.onclick=()=>{menu.open=true;menu.querySelector('summary').focus()};
  app.append(back);
 }
+if(trader||role==='company')mountAgency(app,client,trader,run);
 if(trader)mountCalendar(app,client,user,run);
 if(trader||buyer)mountHistory({app,client,run,action,escape,user,trader,buyer,quotes,jobs,render});
 if(trader||buyer)disposeCalls=mountCalls(client,app,user,quotes);
