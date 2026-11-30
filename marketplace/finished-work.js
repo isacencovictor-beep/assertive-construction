@@ -2,7 +2,12 @@ export async function mountHistory({app,client,run,action,escape,user,trader,buy
   const panel=document.createElement('section');
   panel.id='finished-work';
   panel.innerHTML='<h2>Finished jobs and customer reviews</h2><div class="history-body" aria-live="polite">Loading history…</div>';
-  app.querySelector('#quotation-list').before(panel);
+  if(trader){
+    panel.querySelector('h2').textContent='My job history';
+    app.querySelector('.dashboard-menu ~ .grid').after(panel);
+  }else{
+    app.querySelector('#quotation-list').before(panel);
+  }
   const body=panel.querySelector('.history-body');
   try {
     const directory=trader?[{trader_id:user.id,trader_name:'Your finished jobs'}]:await run(client.rpc('history_trader_directory'));
@@ -13,7 +18,7 @@ export async function mountHistory({app,client,run,action,escape,user,trader,buy
     if(buyer){
       const label=document.createElement('label');label.append('Choose a trader',picker);body.append(label);
     }
-    const list=document.createElement('div');body.append(list);
+    const list=document.createElement('div');list.className='finished-jobs';body.append(list);
     async function refresh(){
       const id=picker.value;
       if(!id){list.textContent='No traders yet.';return}
