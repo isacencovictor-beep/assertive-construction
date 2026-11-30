@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
-import {mountUrgent} from './urgent-plumbing.js';
+import {mountUrgent} from './urgent-plumbing.js?v=trade-choice';
 import {mountCalendar} from './trader-calendar.js?v=notes';
 import {mountHistory} from './finished-work.js?v=history-section';
 import {mountCalls} from './quotation-calls.js';
@@ -704,7 +704,7 @@ if(trader||role==='customer'){
  });
  refreshServices().catch(error=>status.textContent=error.message);
 }
-if(trader||role==='customer')mountUrgent(app,client,user,trader,run);
+if(trader||role==='customer')mountUrgent(app,client,user,trader,run,categories);
 if(trader)mountCalendar(app,client,user,run);
 if(trader||buyer)mountHistory({app,client,run,action,escape,user,trader,buyer,quotes,jobs,render});
 if(trader||buyer)disposeCalls=mountCalls(client,app,user,quotes);
