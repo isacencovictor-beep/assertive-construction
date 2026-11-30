@@ -275,6 +275,23 @@ if(trader){
       label.append(row);
     }
     addOpportunityLink(label,job.id);
+    const note=document.createElement('p');
+    note.textContent='Driving directions to the approximate job area (town centre).';
+    label.append(note);
+    const destination=encodeURIComponent(xy.join(','));
+    for(const [name,url] of [
+      ['Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+destination],
+      ['Waze','https://www.waze.com/ul?navigate=yes&ll='+destination]
+    ]){
+      const link=document.createElement('a');
+      link.textContent='Directions in '+name;
+      link.href=url;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      link.style.display='block';
+      link.style.padding='6px 0';
+      label.append(link);
+    }
     L.circleMarker(xy,{color:'#095239',fillColor:'#21a572',fillOpacity:0.92,weight:3,radius:10}).addTo(pins).bindTooltip(job.title+' (approximate area)').bindPopup(label);
   }
   for(const p of points){
