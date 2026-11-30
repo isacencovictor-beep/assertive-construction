@@ -11,7 +11,7 @@
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {mountUrgent} from './urgent-plumbing.js?v=trade-choice';
-import {mountAgency} from './agency-hire.js';
+import {mountAgency} from './agency-hire.js?v=project-stages';
 import {mountCalendar} from './trader-calendar.js?v=notes';
 import {mountHistory} from './finished-work.js?v=history-section';
 import {mountCalls} from './quotation-calls.js';
@@ -148,7 +148,7 @@ function customerPostingGuide(){
 }
 function dashboardMenu(trader){
  const items=trader?[['calendar','My calendar'],['trader-profile','My profile'],['finished-work','My job history'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['finished-work','Trader job history'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
- if(trader||role==='company')items.push(['agency-hire',trader?'Agency availability':'Hire subcontractors']);
+ if(trader||role==='company')items.push(['agency-hire','Hire subcontractors']);
  if(trader||role==='customer')items.push(['hire-services','Hire and site services']);
  return '<details id="dashboard-menu" class="dashboard-menu"><summary class="revise-quote">Dashboard menu</summary><nav aria-label="Dashboard">'+items.map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')+'</nav></details>';
 }
