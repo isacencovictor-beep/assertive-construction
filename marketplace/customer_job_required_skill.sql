@@ -1,0 +1,1 @@
+alter table public.jobs add column required_skill text check(required_skill is null or (length(btrim(required_skill)) between 1 and 120));
