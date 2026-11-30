@@ -432,6 +432,19 @@ if(buyer){
   const articles=app.querySelectorAll('.grid:last-child article');
   quotes.forEach((quote,index)=>{
     const job=jobs.find(item=>item.id===quote.job_id);
+    if(job?.owner_id===user.id && quote.status==='accepted' && quote.pricing_mode==='fixed'){
+      const pay=document.createElement('button');
+      pay.textContent='Pay '+money(quote.amount)+' (test checkout)';
+      pay.onclick=async()=>{
+        pay.disabled=true;
+        try{
+          const data=await run(client.functions.invoke('quotation-test-checkout',{body:{quotation_id:quote.id}}));
+          if(data.url && new URL(data.url).origin==='https://checkout.stripe.com')location.assign(data.url);
+          else msg.textContent=data.message||'Checkout unavailable.';
+        }catch(error){msg.textContent=error.message}finally{pay.disabled=false}
+      };
+      articles[index].append(pay);
+    }
     if(job?.owner_id!==user.id || job.status!=='open' || quote.status!=='submitted')return;
     for(const accept of [true,false]){
       const button=document.createElement('button');
