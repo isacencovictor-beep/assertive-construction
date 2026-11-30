@@ -72,7 +72,7 @@ function attachSkillSuggestions(input,categories){
  input.closest('label').after(box);input.autocomplete='off';input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',box.id);
  let active=-1,matches=[];
  function close(){box.hidden=true;active=-1;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')}
- function pick(name){input.value=name;input.focus();close()}
+ function pick(name){input.value=name;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();close()}
  function draw(){
    matches=skillMatches(input.value,choices);box.replaceChildren();close();
    matches.forEach((name,i)=>{const option=document.createElement('div');option.id=box.id+'-'+i;option.textContent=name;option.setAttribute('role','option');option.onmousedown=e=>e.preventDefault();option.onclick=()=>pick(name);box.append(option)});
@@ -88,6 +88,32 @@ function attachSkillSuggestions(input,categories){
    Array.from(box.children).forEach((el,i)=>el.setAttribute('aria-selected',String(i===active)));
    input.setAttribute('aria-activedescendant',box.children[active].id);
  });close();
+}
+function mountPriceGuide(input){
+ const box=document.createElement('section');
+ box.innerHTML='<h3>Service price guide</h3><p>Published trader rates in GBP. Check materials, VAT and delivery in your quotation.</p><div role="status"></div><label hidden>Quantity for estimate<input type="number" min="0.01" step="any" value="1"></label><div class="estimates"></div>';
+ const anchor=input.closest('label');(anchor.nextElementSibling?.classList.contains('skill-choices')?anchor.nextElementSibling:anchor).after(box);
+ const output=box.querySelector('[role=status]'),label=box.querySelector('label'),quantity=label.querySelector('input'),results=box.querySelector('.estimates');
+ let timer,version=0,rows=[];
+ function show(){
+   results.replaceChildren();
+   for(const row of rows){
+     const n=row.unit==='job'?1:Number(quantity.value),line=document.createElement('p');
+     line.textContent='Per '+row.unit+' · '+row.traders+' trader rate'+(Number(row.traders)===1?'':'s')+' · Low '+money(row.low)+' · Average '+money(row.average)+' · High '+money(row.high);
+     if(row.unit!=='job'&&Number.isFinite(n)&&n>0){const estimate=document.createElement('strong');estimate.style.display='block';estimate.textContent='For '+n+' × '+row.unit+': '+money(row.low*n)+'–'+money(row.high*n)+' (average '+money(row.average*n)+')';line.append(estimate)}
+     results.append(line);
+   }
+ }
+ function refresh(){
+   const current=++version,service=input.value.trim();clearTimeout(timer);rows=[];show();label.hidden=true;
+   output.textContent=service?'Checking rates…':'Choose a skill or service to see prices.';
+   if(service)timer=setTimeout(async()=>{try{
+     const data=await run(client.rpc('service_price_guide',{requested_service:service}));
+     if(current!==version)return;rows=data;output.textContent=rows.length?'Guide for '+service:'No trader rates published for '+service+' yet.';
+     label.hidden=!rows.some(r=>r.unit!=='job');show();
+   }catch(error){if(current===version)output.textContent=error.message}},250);
+ }
+ input.addEventListener('input',refresh);input.addEventListener('change',refresh);quantity.oninput=show;refresh();
 }
 function quotePriceLabel(mode){
   return mode==='hourly'?'Your hourly rate (£ per hour)':'Your total price for this job (£)';
@@ -560,6 +586,18 @@ if(trader){
       showSkill(data);input.value='';input.focus();skillStatus.textContent='Skill added.';
     }catch(error){skillStatus.textContent=error.message}finally{button.disabled=false}
   };
+  const rates=document.createElement('section');
+  rates.innerHTML='<h3>My guide prices</h3><p>Publish an indicative GBP rate for a skill or hire service. Customers see the lowest, average and highest published rates.</p><form>'+field('service','Skill or service','text','required maxlength="120"')+select('unit','Price per',['hour','m²','linear metre','day','item','job'].map(x=>[x,x]))+field('rate','Price (£)','number','required step="0.01" min="0.01" max="999999999"')+'<button>Publish or update rate</button></form><p role="status"></p><ul></ul>';
+  section.append(rates);
+  const ratesForm=rates.querySelector('form'),rateStatus=rates.querySelector('[role=status]');
+  attachSkillSuggestions(ratesForm.elements.service,[...categories,...['Skip hire','Plant hire','Tool hire','Access equipment hire','Materials delivery','Waste collection'].map(name=>({name}))]);
+  async function showRates(){
+    const saved=await run(client.from('service_guide_rates').select('service,unit,rate').eq('trader_id',user.id).order('service'));
+    const ul=rates.querySelector('ul');ul.replaceChildren();
+    for(const r of saved){const li=document.createElement('li'),remove=document.createElement('button');li.textContent=r.service+' · '+money(r.rate)+' per '+r.unit+' ';remove.type='button';remove.textContent='Remove rate';remove.onclick=async()=>{try{await run(client.from('service_guide_rates').delete().eq('trader_id',user.id).eq('service',r.service).eq('unit',r.unit));await showRates()}catch(e){rateStatus.textContent=e.message}};li.append(remove);ul.append(li)}
+  }
+  ratesForm.onsubmit=action(async d=>{await run(client.from('service_guide_rates').upsert({trader_id:user.id,service:d.get('service').trim().toLowerCase(),unit:d.get('unit'),rate:Number(d.get('rate'))}));rateStatus.textContent='Guide price published.';await showRates()});
+  rates.hidden=true;
   skills.hidden=true;
   form.hidden=true;
   let loaded=false,loading=false;
@@ -574,7 +612,7 @@ if(trader){
         const batch=await run(client.from('trader_custom_skills').select('id,skill').eq('user_id',user.id).order('id').range(offset,offset+199));
         batch.forEach(showSkill);if(batch.length<200)break;
       }
-      skills.hidden=false;loaded=true;form.hidden=false;feedback.textContent='';
+      await showRates();rates.hidden=false;skills.hidden=false;loaded=true;form.hidden=false;feedback.textContent='';
     }catch(error){feedback.textContent=error.message}finally{loading=false}
   }
   section.ontoggle=loadProfile;
@@ -595,6 +633,7 @@ if(trader||role==='customer'){
  app.append(panel);
  const form=panel.querySelector('form'),status=panel.querySelector('[role=status]'),list=panel.querySelector('.requests');
  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/London'});form.elements.needed.min=today;
+ mountPriceGuide(form.elements.service);
  function selectProject(id){
    if(!form.elements.project_id)return;
    form.elements.project_id.value=id;
@@ -648,7 +687,7 @@ if(trader||role==='customer'){
  refreshServices().catch(error=>status.textContent=error.message);
 }
 if(trader||buyer)disposeCalls=mountCalls(client,app,user,quotes);
-if(role==='customer')attachSkillSuggestions(document.querySelector('#job').elements.required_skill,categories);
+if(role==='customer'){const skill=document.querySelector('#job').elements.required_skill;attachSkillSuggestions(skill,categories);mountPriceGuide(skill)}
 if(buyer)document.querySelector('#job').onsubmit=action(async f=>{await run(client.from('jobs').insert({owner_id:user.id,title:f.get('title'),description:f.get('description'),area:f.get('area'),category_id:Number(f.get('category_id')),...(role==='customer'?{required_skill:String(f.get('required_skill')).trim()}:{}),...(role==='company'?{sector:f.get('sector'),pricing_mode:f.get('pricing_mode')}:{sector:'private',pricing_mode:'fixed'}),...(role==='company'&&f.get('budget_max')?{budget_max:Number(f.get('budget_max'))}:{}),desired_start:f.get('desired_start')||null,status:'open'}));await render();msg.textContent='Job published.'});
 document.querySelectorAll('.quote').forEach(f=>f.onsubmit=action(async d=>{const j=jobs.find(j=>j.id===f.dataset.job);await run(client.from('quotations').insert({job_id:j.id,trader_id:user.id,amount:Number(d.get('amount')),description:d.get('description'),pricing_mode:j.pricing_mode}));await render();msg.textContent='Quotation submitted.'}));
 document.querySelectorAll('.withdraw').forEach(f=>f.onsubmit=action(async()=>{await run(client.from('quotations').update({status:'withdrawn'}).eq('id',f.dataset.id).select().single());await render()}));
