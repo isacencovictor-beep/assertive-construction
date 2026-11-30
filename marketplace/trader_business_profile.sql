@@ -1,0 +1,9 @@
+alter table public.trader_profiles add column first_name text check(length(first_name) <= 200),
+add column surname text check(length(surname) <= 200),
+add column business_name text check(length(business_name) <= 200),
+add column registration_number text check(length(registration_number) <= 200),
+add column business_address text check(length(business_address) <= 500),
+add column contact_number text check(length(contact_number) <= 200),
+add column business_email text check(length(business_email) <= 200),
+add column vat_number text check(length(vat_number) <= 200),
+add column main_trade text check(length(main_trade) <= 200);
