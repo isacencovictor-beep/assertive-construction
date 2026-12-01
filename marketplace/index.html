@@ -13,7 +13,7 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {mountUrgent} from './urgent-plumbing.js?v=trade-choice';
 import {mountSponsors} from './site-sponsors.js';
 import {mountCertificates} from './trader-certificates.js';
-import {mountProjects} from './trader-projects.js?v=materials';
+import {mountProjects} from './trader-projects.js?v=invite-week';
 import {mountAgency} from './agency-hire.js?v=project-stages';
 import {mountCalendar} from './trader-calendar.js?v=notes';
 import {mountHistory} from './finished-work.js?v=history-section';
@@ -152,7 +152,7 @@ function customerPostingGuide(){
 }
 function dashboardMenu(trader){
  const items=trader?[['calendar','My calendar'],['trader-profile','My profile'],['trader-certificates','My certificates'],['finished-work','My job history'],['trader-map','Live map'],['finder','Find opportunities'],['opportunities','Open jobs'],['samples','Sample jobs'],['quotation-list','My quotations and calls']]:[['job','Post a job'],['finished-work','Trader job history'],['opportunities','My jobs, contact details and media'],['quotation-list','Quotations, calls and payments']];
- if(trader)items.unshift(['trader-projects','My projects']);
+ if(trader)items.unshift(['trader-projects','This week and my projects']);
  if(trader||role==='company')items.push(['agency-hire','Hire subcontractors']);
  if(trader||role==='customer')items.push(['hire-services','Hire and site services']);
  items.push(['sponsors','Advertise with Assertive']);
