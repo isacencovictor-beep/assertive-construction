@@ -13,7 +13,7 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {mountUrgent} from './urgent-plumbing.js?v=trade-choice';
 import {mountSponsors} from './site-sponsors.js';
 import {mountCertificates} from './trader-certificates.js';
-import {mountGuild} from './trade-guild.js?v=achievement-bars';
+import {mountGuild} from './trade-guild.js?v=skill-log';
 import {mountProjects} from './trader-projects.js?v=invite-week';
 import {mountAgency} from './agency-hire.js?v=project-stages';
 import {mountCalendar} from './trader-calendar.js?v=notes';
@@ -156,7 +156,7 @@ function dashboardMenu(trader){
  if(trader)items.unshift(['trader-projects','This week and my projects']);
  if(trader||role==='company')items.push(['agency-hire','Hire subcontractors']);
  if(trader||role==='customer')items.push(['hire-services','Hire and site services']);
- if(trader)items.unshift(['guild-professions','Guild professions']);
+ if(trader)items.unshift(['guild-professions','Professions and skill log']);
  items.unshift(['guild',trader?'Trade guild':'Project quest log']);
  items.push(['sponsors','Advertise with Assertive']);
  return '<details id="dashboard-menu" class="dashboard-menu"><summary class="revise-quote">Dashboard menu</summary><nav aria-label="Dashboard">'+items.map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')+'</nav></details>';
