@@ -4,7 +4,17 @@ export function tally(history){
  for(const job of history)skills.set(job.work_type,(skills.get(job.work_type)||0)+100);
  return {xp:history.length*100,skills};
 }
-export async function mountGuild(app,client,user,role,jobs,quotes){
+export function professionRecord(history){
+ const counts=new Map();
+ for(const job of history){
+   if(Number(job.stars)<4||job.stars==null)continue;
+   const trade=job.work_type.trim().toLowerCase();
+   counts.set(trade,(counts.get(trade)||0)+1);
+ }
+ const successes=Array.from(counts.values()).reduce((sum,n)=>sum+n,0);
+ return {counts,successes,rank:1+Math.floor((successes+5*counts.size)/10)};
+}
+export async function mountGuild(app,client,user,role,jobs,quotes,categories){
  const trader=role==='trader',panel=document.createElement('section');panel.id='guild';
  panel.className='guild-panel';app.querySelector('.dashboard-menu').after(panel);
  const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
@@ -17,11 +27,23 @@ export async function mountGuild(app,client,user,role,jobs,quotes){
  }
  body.textContent='Loading trade record…';
  try{
- const history=[];for(let offset=0;;offset+=500){const {data,error}=await client.from('finished_job_history').select('job_id,work_type').eq('trader_id',user.id).order('job_id').range(offset,offset+499);if(error)throw error;history.push(...data);if(data.length<500)break}
+ const history=[];for(let offset=0;;offset+=500){const {data,error}=await client.from('finished_job_history').select('job_id,work_type,stars').eq('trader_id',user.id).order('job_id').range(offset,offset+499);if(error)throw error;history.push(...data);if(data.length<500)break}
  if(!panel.isConnected)return;
  const {xp,skills}=tally(history);body.replaceChildren();
  const meter=(label,value)=>{const wrap=el('div','');wrap.className='guild-meter';wrap.append(el('strong',label+' · Level '+levelFor(value)),el('span',value+' XP'));const bar=document.createElement('progress');bar.max=300;bar.value=value%300;bar.setAttribute('aria-label',label+' progress towards next level');wrap.append(bar,el('small',(300-value%300)+' XP to next level'));return wrap};
  body.append(meter('Trader',xp),el('p','Earn 100 XP per customer-confirmed job, in the trade completed. Every 300 XP unlocks a level.'));
+ const professions=document.createElement('section');professions.id='guild-professions';professions.style.cssText='background:#173d38;color:inherit;border-color:#7d967f';
+ const record=professionRecord(history);
+ professions.append(el('h3','Professions'),el('strong','Guild rank '+record.rank),el('p',record.successes+' jobs rated 4 or 5 stars across '+record.counts.size+' trades. Earn one rank point per such job and five extra points for each distinct trade demonstrated. Every ten points raises your guild rank.'));
+ const label=el('label','Explore a profession'),picker=document.createElement('select'),result=el('p','');
+ const names=[...new Set(['Kitchen fitting',...categories.map(c=>c.name),...skills.keys()])];
+ for(const name of names)picker.add(new Option(name,name));
+ function showProfession(){
+   const name=picker.value,n=record.counts.get(name.toLowerCase())||0;
+   const title=name.toLowerCase()==='kitchen fitting'?'Kitchen Inspector':name+' Inspector';
+   result.textContent=n>=101?title+' unlocked · '+n+' highly rated jobs.':n+' / 101 highly rated '+name.toLowerCase()+' jobs towards '+title+'.';
+ }
+ picker.onchange=showProfession;label.append(picker);result.setAttribute('aria-live','polite');professions.append(label,result,el('small','Inspector is an in-app achievement based on customer reviews.'));showProfession();body.append(professions);
  body.append(el('h3','Trade skills'));if(!skills.size)body.append(el('p','Your first confirmed job unlocks its trade skill.'));
  for(const [skill,value] of [...skills].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])))body.append(meter(skill,value));
  body.append(el('h3','Quest log'));quest('Submit a quotation',quotes.some(q=>q.trader_id===user.id),'#opportunities');quest('Finish your first job',history.length>0,'#finished-work');
