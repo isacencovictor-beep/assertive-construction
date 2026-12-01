@@ -35,18 +35,33 @@ export async function mountGuild(app,client,user,role,jobs,quotes,categories){
  const professions=document.createElement('section');professions.id='guild-professions';professions.style.cssText='background:#173d38;color:inherit;border-color:#7d967f';
  const record=professionRecord(history);
  professions.append(el('h3','Professions'),el('strong','Guild rank '+record.rank),el('p',record.successes+' jobs rated 4 or 5 stars across '+record.counts.size+' trades. Earn one rank point per such job and five extra points for each distinct trade demonstrated. Every ten points raises your guild rank.'));
- const label=el('label','Explore a profession'),picker=document.createElement('select'),result=el('p','');
+ const label=el('label','Explore a profession'),picker=document.createElement('select'),result=el('div','');
  const names=[...new Set(['Kitchen fitting',...categories.map(c=>c.name),...skills.keys()])];
  for(const name of names)picker.add(new Option(name,name));
+ function achievementMeter(name,count,goal,unit){
+   const row=el('div','');row.className='guild-meter';
+   const earned=Math.min(count,goal),left=goal-earned;
+   const bar=document.createElement('progress');bar.max=goal;bar.value=earned;bar.setAttribute('aria-label',name);
+   row.append(el('strong',(left?'☆ ':'★ ')+name),el('span',earned+' / '+goal),bar,el('small',left?left+' more '+unit+(left===1?'':'s')+' to unlock':'Unlocked'));
+   return row;
+ }
  function showProfession(){
    const name=picker.value,n=record.counts.get(name.toLowerCase())||0;
    const title=name.toLowerCase()==='kitchen fitting'?'Kitchen Inspector':name+' Inspector';
-   result.textContent=n>=101?title+' unlocked · '+n+' highly rated jobs.':n+' / 101 highly rated '+name.toLowerCase()+' jobs towards '+title+'.';
+   result.replaceChildren(achievementMeter(title,n,101,'highly rated '+name.toLowerCase()+' job'));
  }
  picker.onchange=showProfession;label.append(picker);result.setAttribute('aria-live','polite');professions.append(label,result,el('small','Inspector is an in-app achievement based on customer reviews.'));showProfession();body.append(professions);
  body.append(el('h3','Trade skills'));if(!skills.size)body.append(el('p','Your first confirmed job unlocks its trade skill.'));
  for(const [skill,value] of [...skills].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])))body.append(meter(skill,value));
  body.append(el('h3','Quest log'));quest('Submit a quotation',quotes.some(q=>q.trader_id===user.id),'#opportunities');quest('Finish your first job',history.length>0,'#finished-work');
- body.append(el('h3','Achievements'));for(const [name,count,goal] of [['First finish',history.length,1],['Multi-trade',skills.size,3],['Ten jobs completed',history.length,10]]){const badge=el('span',(count>=goal?'★ ':'☆ ')+name+' · '+Math.min(count,goal)+'/'+goal);badge.className='guild-badge';body.append(badge)}
+ body.append(el('h3','Achievements'));
+ const fiveStar=history.filter(job=>Number(job.stars)===5).length;
+ for(const [name,count,goal,unit] of [
+   ['First finish',history.length,1,'confirmed job'],['Ten jobs completed',history.length,10,'confirmed job'],
+   ['Site regular',history.length,25,'confirmed job'],['Seasoned trader',history.length,50,'confirmed job'],
+   ['Century of work',history.length,100,'confirmed job'],['Multi-trade',skills.size,3,'distinct trade'],
+   ['Versatile craftsperson',skills.size,5,'distinct trade'],['Customer favourite',fiveStar,5,'five-star review'],
+   ['Five-star veteran',fiveStar,25,'five-star review'],['Consistent quality',record.successes,50,'highly rated job']
+ ])body.append(achievementMeter(name,count,goal,unit));
  }catch(e){body.textContent='Trade record unavailable. '+e.message}
 }
