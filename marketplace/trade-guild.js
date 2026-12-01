@@ -14,6 +14,23 @@ export function professionRecord(history){
  const successes=Array.from(counts.values()).reduce((sum,n)=>sum+n,0);
  return {counts,successes,rank:1+Math.floor((successes+5*counts.size)/10)};
 }
+export function kitchenSteps(counts,notes){
+ const steps=[
+ {label:'Kitchen installation',trade:'kitchen fitting',goal:1},
+ {label:'Plumbing',trade:'plumbing',goal:1},
+ {label:'Basic electrical coordination',key:'kitchen-electrical',description:'Record a training or project example and what you learned about coordinating with the electrician.'},
+ {label:'Basic gas coordination',key:'kitchen-gas',description:'Record a training or project example and what you learned about coordinating with the gas specialist.'},
+ {label:'Decorating and finishing',trade:'painting and decorating',goal:1},
+ {label:'Kitchen Inspector experience',trade:'kitchen fitting',goal:101}
+ ];
+ let open=true;
+ return steps.map(step=>{
+ const count=step.trade?(counts.get(step.trade)||0):Number(notes.has(step.key));
+ const unlocked=open&&count>=(step.goal||1);
+ const row={...step,count,open,unlocked,description:step.description||('Customer-confirmed '+step.trade+' work rated four or five stars.')};
+ open=unlocked;return row;
+ });
+}
 export async function mountGuild(app,client,user,role,jobs,quotes,categories){
  const trader=role==='trader',panel=document.createElement('section');panel.id='guild';
  panel.className='guild-panel';app.querySelector('.dashboard-menu').after(panel);
@@ -29,6 +46,9 @@ export async function mountGuild(app,client,user,role,jobs,quotes,categories){
  try{
  const history=[];for(let offset=0;;offset+=500){const {data,error}=await client.from('finished_job_history').select('job_id,work_type,stars').eq('trader_id',user.id).order('job_id').range(offset,offset+499);if(error)throw error;history.push(...data);if(data.length<500)break}
  if(!panel.isConnected)return;
+ const {data:entries,error:logError}=await client.from('trader_learning_log').select('skill,reflection').eq('trader_id',user.id);
+ if(logError)throw logError;
+ const notes=new Map(entries.map(e=>[e.skill,e.reflection]));
  const {xp,skills}=tally(history);body.replaceChildren();
  const meter=(label,value)=>{const wrap=el('div','');wrap.className='guild-meter';wrap.append(el('strong',label+' · Level '+levelFor(value)),el('span',value+' XP'));const bar=document.createElement('progress');bar.max=300;bar.value=value%300;bar.setAttribute('aria-label',label+' progress towards next level');wrap.append(bar,el('small',(300-value%300)+' XP to next level'));return wrap};
  body.append(meter('Trader',xp),el('p','Earn 100 XP per customer-confirmed job, in the trade completed. Every 300 XP unlocks a level.'));
@@ -48,7 +68,23 @@ export async function mountGuild(app,client,user,role,jobs,quotes,categories){
  function showProfession(){
    const name=picker.value,n=record.counts.get(name.toLowerCase())||0;
    const title=name.toLowerCase()==='kitchen fitting'?'Kitchen Inspector':name+' Inspector';
-   result.replaceChildren(achievementMeter(title,n,101,'highly rated '+name.toLowerCase()+' job'));
+   if(name.toLowerCase()==='kitchen fitting'){
+     const steps=kitchenSteps(record.counts,notes),done=steps.filter(step=>step.unlocked).length;
+     result.replaceChildren(achievementMeter(title,done,steps.length,'skill step'),el('p','Your skill log opens each step in order. Earlier work still counts when you reach that step.'));
+     const log=document.createElement('ol');log.id='guild-skill-log';
+     for(const step of steps){
+       const item=document.createElement('li');
+       item.append(el('strong',step.label+' · '+(step.unlocked?'Unlocked':step.open?'Current step':'Locked')),el('p',step.description));
+       if(step.trade){const progress=document.createElement('progress');progress.max=step.goal;progress.value=Math.min(step.count,step.goal);progress.setAttribute('aria-label',step.label);item.append(progress,el('span',' '+Math.min(step.count,step.goal)+' / '+step.goal))}
+       if(step.key&&(step.open||step.unlocked)){
+         const form=document.createElement('form'),label=el('label','Learning note'),input=document.createElement('textarea'),button=el('button','Save learning note'),status=el('p','');
+         input.required=true;input.minLength=10;input.maxLength=1200;input.value=notes.get(step.key)||'';label.append(input);form.append(label,button,status);
+         form.onsubmit=async e=>{e.preventDefault();button.disabled=true;try{const reflection=input.value.trim();if(reflection.length<10)throw Error('Write at least 10 characters.');const {error}=await client.from('trader_learning_log').upsert({trader_id:user.id,skill:step.key,reflection},{onConflict:'trader_id,skill'});if(error)throw error;notes.set(step.key,reflection);showProfession()}catch(err){status.textContent=err.message}finally{button.disabled=false}};item.append(form);
+       }
+       log.append(item);
+     }
+     result.append(log);
+   }else result.replaceChildren(achievementMeter(title,n,101,'highly rated '+name.toLowerCase()+' job'));
  }
  picker.onchange=showProfession;label.append(picker);result.setAttribute('aria-live','polite');professions.append(label,result,el('small','Inspector is an in-app achievement based on customer reviews.'));showProfession();body.append(professions);
  body.append(el('h3','Trade skills'));if(!skills.size)body.append(el('p','Your first confirmed job unlocks its trade skill.'));
